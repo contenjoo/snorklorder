@@ -7,9 +7,9 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { drizzle } from 'drizzle-orm/pg-proxy';
 
-function harness(rows = [], authorized = true) {
+function harness(rows = [], authorized = true, monthlyTeachers = [], monthlyRequests = []) {
   const queries = [];
-  const datasets = [rows, [], []];
+  const datasets = [rows, monthlyTeachers, monthlyRequests];
   const db = drizzle(async (query, params) => {
     queries.push({ query, params });
     return { rows: datasets.shift() };
@@ -78,4 +78,18 @@ test('빈 데이터와 인증 실패를 안전하게 처리한다', async () => 
   const h = harness([], false);
   assert.equal((await h.get()).status, 401);
   assert.equal(h.queries.length, 0);
+});
+
+
+test('한국 시간 새해 첫 조회에서 중간 달과 이번 달의 0건을 표시한다', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T15:00:01Z') });
+  const h = harness([], true, [['2026-10', 4], ['2026-12', 3]], []);
+  const data = await (await h.get()).json();
+  assert.equal(data.currentMonth, '2027-01');
+  assert.equal(data.queriedAt, '2026-12-31T15:00:01.000Z');
+  assert.deepEqual(data.monthlyTeachers, [
+    { month: '2026-10', count: 4 }, { month: '2026-11', count: 0 },
+    { month: '2026-12', count: 3 }, { month: '2027-01', count: 0 },
+  ]);
+  assert.deepEqual(data.monthlyRequests, [{ month: '2027-01', requests: 0, seats: 0 }]);
 });
