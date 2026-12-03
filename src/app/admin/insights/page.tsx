@@ -7,6 +7,8 @@ import { levelBadgeCls } from "@/lib/school-level";
 interface LevelRow { level: "초" | "중" | "고"; teachers: number; schools: number }
 interface SubjectRow { name: string; count: number; byLevel: Record<string, number> }
 interface Insights {
+  queriedAt: string;
+  currentMonth: string;
   totals: {
     teachers: number; schools: number; schoolsRegistered: number;
     avgPerSchool: number; medianPerSchool: number;
@@ -34,17 +36,62 @@ function monthLabel(m: string) {
 
 export default function InsightsPage() {
   const [data, setData] = useState<Insights | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [settled, setSettled] = useState(-1);
+  const [error, setError] = useState("");
+  const refresh = () => setRevision(n => n + 1);
+  const refreshing = settled !== revision;
 
   useEffect(() => {
-    fetch("/api/admin/insights")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load failed"))))
-      .then(setData)
-      .catch(() => setFailed(true));
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") setRevision(n => n + 1);
+    };
+    const timer = window.setInterval(refreshVisible, 5 * 60_000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
   }, []);
 
-  if (failed) return <EmptyState icon="⚠️" title="인사이트를 불러오지 못했습니다" hint="새로고침하거나 잠시 후 다시 시도하세요." />;
-  if (!data) return <Spinner />;
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/api/admin/insights", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) {
+          if (!controller.signal.aborted && (response.status === 401 || response.status === 403)) {
+            setData(null);
+            setError("관리자 로그인이 필요합니다.");
+            return;
+          }
+          throw new Error("lookup failed");
+        }
+        const next: Insights = await response.json();
+        if (!controller.signal.aborted) {
+          setData(next);
+          setError("");
+        }
+      } catch {
+        if (!controller.signal.aborted) setError("인사이트를 불러오지 못했습니다.");
+      } finally {
+        if (!controller.signal.aborted) setSettled(revision);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [revision]);
+
+  const refreshButton = (
+    <button type="button" onClick={refresh} disabled={refreshing}
+      className="rounded-md border px-3 py-1.5 text-xs font-medium disabled:opacity-50">
+      {refreshing ? "조회 중…" : "새로고침"}
+    </button>
+  );
+  if (!data) return error ? <div className="text-center">
+    <EmptyState icon="⚠️" title={error} />
+    {error === "관리자 로그인이 필요합니다." ? <a href="/login" className="text-sm underline">로그인</a> : refreshButton}
+  </div> : <Spinner />;
 
   const { totals, levels, unclassified, subjects, topSchools, subjectCoverage, monthlyTeachers, monthlyRequests } = data;
   const levelTotal = levels.reduce((s, l) => s + l.teachers, 0);
@@ -82,6 +129,13 @@ export default function InsightsPage() {
         <span>학교당 평균 {totals.avgPerSchool}명 · 중앙값 {totals.medianPerSchool}명</span>
       </PageHeader>
 
+      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+        <span>마지막 조회 <time dateTime={data.queriedAt}>{new Date(data.queriedAt).toLocaleString("ko-KR", {
+          timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short",
+        })}</time> (한국 시간)</span>
+        {refreshButton}
+        {error && <span role="alert" className="text-amber-700">{error} 이전 조회 결과를 표시합니다.</span>}
+      </div>
       <p className="text-xs text-slate-500">
         취소 학교를 제외하고, 승인 및 업그레이드가 완료된 교사 등록 건을 집계합니다.
         학교 수는 해당 교사가 1명 이상인 학교 기준이며, 결제 완료 인원이나 고유 이메일 수와는 다릅니다.
@@ -159,7 +213,7 @@ export default function InsightsPage() {
 
         {/* ── 완료 교사의 등록 월별 분포 ─────────────────────────── */}
         <Card>
-          <CardTitle title="완료 교사의 등록 월별 분포" badge={<span className="text-xs text-slate-400">한국 시간 · 등록일 기준</span>} />
+          <CardTitle title="완료 교사의 등록 월별 분포" badge={<span className="text-xs text-slate-400">이번 달 {monthlyTeachers.find(m => m.month === data.currentMonth)?.count ?? 0}명 · 등록일 기준</span>} />
           <div className="p-4 md:p-5">
             <div className="flex items-end gap-1.5 h-40">
               {monthlyTeachers.map((m) => {
@@ -171,7 +225,7 @@ export default function InsightsPage() {
                       {m.count}
                     </span>
                     <div className="w-full rounded-t-[4px] transition-opacity hover:opacity-80"
-                      style={{ background: "var(--viz-seq)", height: `${Math.max(h, 1)}%` }}
+                      style={{ background: "var(--viz-seq)", height: `${h > 0 ? Math.max(h, 1) : 0}%` }}
                       title={`${m.month} — ${m.count}명`} />
                   </div>
                 );
@@ -192,7 +246,7 @@ export default function InsightsPage() {
 
         {/* ── 월별 계정 요청 ─────────────────────────────── */}
         <Card>
-          <CardTitle title="월별 계정 요청" badge={<span className="text-xs text-slate-400">한국 시간 · 요청 생성일 기준</span>} />
+          <CardTitle title="월별 계정 요청" badge={<span className="text-xs text-slate-400">이번 달 {monthlyRequests.find(m => m.month === data.currentMonth)?.requests ?? 0}건 · 요청 생성일 기준</span>} />
           <div className="p-4 md:p-5">
             <div className="flex items-end gap-1.5 h-40">
               {monthlyRequests.map((m) => {
@@ -204,7 +258,7 @@ export default function InsightsPage() {
                       {m.requests}
                     </span>
                     <div className="w-full rounded-t-[4px] transition-opacity hover:opacity-80"
-                      style={{ background: "var(--viz-seq)", height: `${Math.max(h, 1)}%` }}
+                      style={{ background: "var(--viz-seq)", height: `${h > 0 ? Math.max(h, 1) : 0}%` }}
                       title={`${m.month} — ${m.requests}건 · ${m.seats}석`} />
                   </div>
                 );

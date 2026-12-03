@@ -9,11 +9,28 @@ import { and, isNull, eq, notInArray, sql } from "drizzle-orm";
 import { schoolLevel, type SchoolLevel } from "@/lib/school-level";
 import { subjectFamily } from "@/lib/subject";
 
+// 월별 SQL 결과는 월 오름차순이다. 비어 있는 달도 같은 간격으로 표시한다.
+function fillMonths<T extends { month: string }>(rows: T[], current: string, zero: Omit<T, "month">) {
+  const byMonth = new Map(rows.map(row => [row.month, row]));
+  const start = rows[0]?.month && rows[0].month < current ? rows[0].month : current;
+  const last = rows.at(-1)?.month ?? current;
+  const end = last > current ? last : current;
+  const months = [];
+  for (const date = new Date(start + "-01T00:00:00Z"); ; date.setUTCMonth(date.getUTCMonth() + 1)) {
+    const month = date.toISOString().slice(0, 7);
+    if (month > end) break;
+    months.push(byMonth.get(month) ?? { ...zero, month });
+  }
+  return months;
+}
+
 export async function GET() {
   if (!(await checkAuth())) return NextResponse.json({error:"Unauthorized"},{status:401});
   // NULL 팀은 정상 학교로 유지한다. 모든 교사 지표에 동일한 완료 기준을 적용한다.
   const activeSchool = sql`${schools.team} is distinct from '취소'`;
   const completedTeacher = and(eq(teachers.status, "upgraded"), eq(teachers.verificationStatus, "approved"));
+  const queriedAt = new Date();
+  const currentMonth = queriedAt.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).slice(0, 7);
   const [rows, monthlyTeachers, monthlyRequests] = await Promise.all([
     db.select({
       schoolId: schools.id, schoolName: schools.name, schoolNameEn: schools.nameEn,
@@ -106,7 +123,9 @@ export async function GET() {
     subjects,
     topSchools,
     subjectCoverage: { filled: subjectFilled, total: totalTeachers },
-    monthlyTeachers,
-    monthlyRequests,
+    queriedAt: queriedAt.toISOString(),
+    currentMonth,
+    monthlyTeachers: fillMonths(monthlyTeachers, currentMonth, { count: 0 }),
+    monthlyRequests: fillMonths(monthlyRequests, currentMonth, { requests: 0, seats: 0 }),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
