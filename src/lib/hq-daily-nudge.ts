@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, lt, lte, isNull, isNotNull, notInArray, sql } from "drizzle-orm";
 import { withAccountHistory } from "@/lib/account-history-db";
+import { readAcademicTermNote } from "@/lib/academic-term-note";
 import { historyMessage } from "@/lib/account-history";
 import { nonLegacyMarketAuditCondition } from "@/lib/market-legacy-audit-db";
 import { db } from "@/db";
@@ -69,13 +70,17 @@ export async function runHqDailyNudge() {
   }
 
   const posted = counts.openAccounts ? await db.select({
-    id: accountRequests.id, emails: accountRequests.emails, createdAt: accountRequests.createdAt,
+    id: accountRequests.id, emails: accountRequests.emails, createdAt: accountRequests.createdAt, notes: accountRequests.notes,
   }).from(accountRequests).where(and(openAccount, lte(accountRequests.processingEmailSentAt, new Date(now)),
     isNull(accountRequests.archivedAt), eq(accountRequests.partnerLifecycleState, "active"),
     nonLegacyMarketAuditCondition(),
   )).orderBy(accountRequests.id) : [];
   const historyLines = (await withAccountHistory(posted)).flatMap(row =>
     row.history.map(item => `#${row.id} · ${item.email} — ${historyMessage(item, "en")}`));
-  const result = await sendHqDailyNudge(counts, historyLines);
+  const termLines = posted.flatMap(row => {
+    const { termNote } = readAcademicTermNote(row.notes ?? "");
+    return termNote ? [`#${row.id} · Academic term alignment: ${termNote}`] : [];
+  });
+  const result = await sendHqDailyNudge(counts, [...historyLines, ...termLines]);
   return { sent: result.success, since, ...counts, error: result.error };
 }

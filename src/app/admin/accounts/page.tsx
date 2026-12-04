@@ -1,5 +1,6 @@
 "use client";
 
+import { defaultAcademicTermNote, readAcademicTermNote, writeAcademicTermNote } from "@/lib/academic-term-note";
 import { AccountHistoryLookup } from "@/components/admin/account-history-lookup";
 import { AccountHistoryNotice } from "@/components/account-history-notice";
 import type { AccountHistory } from "@/lib/account-history";
@@ -255,6 +256,7 @@ function AccountsPageContent() {
   const [fExtDate, setFExtDate] = useState("");
   const [fTermYears, setFTermYears] = useState(1);
   const [fNotes, setFNotes] = useState("");
+  const [termNote, setTermNote] = useState<string | null>(null);
   const [fNeedsInvoice, setFNeedsInvoice] = useState(defaultNeedsInvoice("upgrade"));
   const [fInvNum, setFInvNum] = useState("");
   const [fInvAmt, setFInvAmt] = useState("");
@@ -352,7 +354,7 @@ function AccountsPageContent() {
     setFormError("");
     setFChannel("company"); setFApplicant("school"); setFBulk(false); setFBulkText(""); setFType("upgrade"); setFSchool(""); setFSchoolEn(""); setFEmails(""); setFAccType("teacher");
     setFQty(1); setFOldEmail(""); setFFromType("teacher"); setFExtDate(""); setFTermYears(1);
-    setFNotes(""); setFNeedsInvoice(defaultNeedsInvoice("upgrade"));
+    setFNotes(""); setTermNote(null); setFNeedsInvoice(defaultNeedsInvoice("upgrade"));
     setFInvNum(""); setFInvAmt(""); setFInvDue("");
     setFPayLink(""); setFPayDate(""); setFPayMethod(""); setEditing(null);
   }
@@ -382,7 +384,9 @@ function AccountsPageContent() {
     setFChannel(r.channel || "company"); setFApplicant(r.applicantType || "school"); setFType(r.type); setFSchool(r.schoolName); setFSchoolEn(r.schoolNameEn || ""); setFEmails(r.emails);
     setFAccType(r.accountType || "teacher"); setFQty(r.type === "extension" && r.accountType === "school" ? 1 : r.quantity || 1);
     setFOldEmail(r.oldEmail || ""); setFFromType(r.fromType || "teacher");
-    setFExtDate(r.extensionDate || ""); setFTermYears(normalizeTermYears(r.termYears)); setFNotes(r.notes || "");
+    setFExtDate(r.extensionDate || ""); setFTermYears(normalizeTermYears(r.termYears));
+    const savedNotes = readAcademicTermNote(r.notes || "");
+    setFNotes(savedNotes.otherNotes); setTermNote(savedNotes.termNote);
     setFNeedsInvoice(r.needsInvoice ?? defaultNeedsInvoice(r.type));
     setFInvNum(r.invoiceNumber || ""); setFInvAmt(r.invoiceAmount || "");
     setFInvDue(r.invoiceDueDate || ""); setFPayLink(r.paymentLink || "");
@@ -415,6 +419,13 @@ function AccountsPageContent() {
     if (!fBulk && (!fSchool.trim() || countEmails(fEmails) === 0)) {
       setFormError("학교명 또는 이름과 유효한 이메일을 입력해 주세요."); return;
     }
+    if (termNote !== null && !termNote.trim()) {
+      setFormError("Jon에게 전달할 학기 조정 사유를 입력해 주세요."); return;
+    }
+    const notes = writeAcademicTermNote(fNotes, termNote);
+    if (notes.length > 4000) {
+      setFormError("메모와 학기 조정 사유는 합쳐서 4,000자까지 저장할 수 있습니다."); return;
+    }
     setSaving(true);
     try {
     // 일괄 생성 (개인 모드 + 신규 생성일 때만)
@@ -431,7 +442,7 @@ function AccountsPageContent() {
           schoolName: e.name, schoolNameEn: null, emails: e.email,
           accountType: fAccType, quantity: 1,
           oldEmail: null, fromType: null, extensionDate: fExtDate || null, termYears: fTermYears,
-          notes: fNotes || null, needsInvoice: fNeedsInvoice,
+          notes: notes || null, needsInvoice: fNeedsInvoice,
         };
         const res = await fetch("/api/account-requests", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -447,7 +458,7 @@ function AccountsPageContent() {
     const data = {
       channel: fChannel, applicantType: fApplicant, type: fType, schoolName: fSchool, schoolNameEn: fSchoolEn || null, emails: fEmails, accountType: fAccType,
       quantity: fQty, oldEmail: fOldEmail || null, fromType: fFromType || null,
-      extensionDate: fExtDate || null, termYears: fTermYears, notes: fNotes || null,
+      extensionDate: fExtDate || null, termYears: fTermYears, notes: notes || null,
       needsInvoice: fNeedsInvoice,
       invoiceNumber: fInvNum || null, invoiceAmount: fInvAmt || null,
       invoiceDueDate: fInvDue || null, paymentLink: fPayLink || null,
@@ -1295,8 +1306,21 @@ function AccountsPageContent() {
                   </div>
                 )}
                 <div className="space-y-1">
-                  <Label className="text-xs">메모</Label>
-                  <Textarea value={fNotes} onChange={(e) => setFNotes(e.target.value)} rows={2} placeholder="추가 메모" className="text-sm" />
+                  <Label className="text-xs" htmlFor="request-notes">메모</Label>
+                  <Textarea id="request-notes" value={fNotes} onChange={(e) => setFNotes(e.target.value)} rows={2} placeholder="추가 메모" className="text-sm" />
+                </div>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={termNote !== null}
+                      onChange={(e) => setTermNote(e.target.checked ? defaultAcademicTermNote : null)} />
+                    학기 일정에 맞춰 이용 기간 조정
+                  </label>
+                  {termNote !== null && (
+                    <>
+                      <Label htmlFor="academic-term-note" className="text-xs">Jon에게 보낼 학기 조정 사유 (영문)</Label>
+                      <Textarea id="academic-term-note" value={termNote} onChange={(e) => setTermNote(e.target.value)} rows={2} />
+                    </>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <button
