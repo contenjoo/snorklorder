@@ -11,7 +11,14 @@ import { isGroupPurchaseTeam } from "@/lib/teams";
 type Step = "choose" | "schoolFind" | "schoolForm" | "batchForm" | "success" | "batchSuccess" | "request" | "requestSent" | "purchaseForm";
 type FindMode = "search" | "code";
 
-interface SchoolResult { id: number; name: string; nameEn: string | null;  team?: string | null; }
+interface SchoolResult { id: number; name: string; nameEn: string | null; team?: string | null; coveredBySchoolLicense?: true; }
+
+interface BatchReceipt {
+  registered: number;
+  duplicates: number;
+  results: { email: string; mailStatus: string }[];
+  coveredSchool?: string;
+}
 
 interface Props {
   // 학교별 등록 링크(/j/[code])로 들어온 경우 학교가 미리 선택된다.
@@ -30,7 +37,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   const [schoolNameEn, setSchoolNameEn] = useState(initialSchool?.nameEn ?? "");
   const [notice, setNotice] = useState(linkNotice ?? "");
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResponse, setSearchResponse] = useState<{ query: string; schools: SchoolResult[] } | null>(null);
+  const [searchResponse, setSearchResponse] = useState<{ query: string; personalPurchase: boolean; schools: SchoolResult[] } | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
@@ -43,11 +50,10 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   const [reqContactName, setReqContactName] = useState("");
   const [reqContactEmail, setReqContactEmail] = useState("");
   const [batchEmails, setBatchEmails] = useState("");
-  const [batchResult, setBatchResult] = useState<{ registered: number; duplicates: number; results?: {email:string;mailStatus:string}[] } | null>(null);
-  const hasPriorDispatch = batchResult?.results?.some(item => item.mailStatus === "prior_dispatch");
-  const showBatchVerification = !hasPriorDispatch || batchResult?.results?.some(
+  const [batchResult, setBatchResult] = useState<BatchReceipt | null>(null);
+  const verificationResults = batchResult?.results.filter(
     item => item.mailStatus !== "prior_dispatch" && item.mailStatus !== "already_registered"
-  );
+  ) ?? [];
   const [purchaseSchoolName, setPurchaseSchoolName] = useState("");
   const [purchaseTeachers, setPurchaseTeachers] = useState<{ name: string; email: string; subject: string }[]>([{ name: "", email: "", subject: "" }]);
   const [purchaseMode, setPurchaseMode] = useState<"individual" | "bulk">("individual");
@@ -55,10 +61,13 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   const [approvalStatus, setApprovalStatus] = useState<"approved" | "email_verified" | "unverified" | null>(null);
   const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
 
-  const query = compactSchoolName(step === "purchaseForm" ? purchaseSchoolName : searchQuery);
-  const currentSearch = searchResponse?.query === query ? searchResponse : null;
+  const personalPurchase = step === "purchaseForm";
+  const query = compactSchoolName(personalPurchase ? purchaseSchoolName : searchQuery);
+  const currentSearch = searchResponse?.query === query && searchResponse.personalPurchase === personalPurchase ? searchResponse : null;
   const searchResults = currentSearch?.schools ?? [];
-  const matchedSchool = step === "purchaseForm" ? registrationSchoolMatch(searchResults, query) : null;
+  const matchedSchool = personalPurchase
+    ? searchResults.find(school => school.coveredBySchoolLicense) ?? registrationSchoolMatch(searchResults, query)
+    : null;
   const isSchoolSearch = step === "purchaseForm" || (step === "schoolFind" && findMode === "search");
 
   useEffect(() => {
@@ -66,14 +75,16 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/schools/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        const params = new URLSearchParams({ q: query });
+        if (personalPurchase) params.set("purpose", "personal_purchase");
+        const res = await fetch(`/api/schools/search?${params}`, { signal: controller.signal });
         if (!res.ok) return;
         const schools = await res.json() as SchoolResult[];
-        if (!controller.signal.aborted) setSearchResponse({ query, schools });
+        if (!controller.signal.aborted) setSearchResponse({ query, personalPurchase, schools });
       } catch { /* Ignore superseded or unavailable searches. */ }
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [isSchoolSearch, query]);
+  }, [isSchoolSearch, query, personalPurchase]);
 
   function selectSchool(s: SchoolResult) {
     setSchoolId(s.id); setSchoolCode(""); setSchoolName(s.name); setSchoolNameEn(s.nameEn || "");
@@ -110,7 +121,10 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   }
 
   async function submitBatch() {
-    const emails = batchEmails.split(/[\n,;]+/).map((e) => e.trim()).filter((e) => e && e.includes("@"));
+    const previousReceipt = step === "batchSuccess" ? batchResult : null;
+    const emails = previousReceipt
+      ? verificationResults.map(item => item.email)
+      : batchEmails.split(/[\n,;]+/).map((e) => e.trim()).filter((e) => e && e.includes("@"));
     if (emails.length === 0) { setError("유효한 이메일을 입력해주세요."); return; }
     if (step === "batchForm" && !(await confirmEmails(emails))) return;
     setLoading(true); setError("");
@@ -121,7 +135,16 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "등록 실패"); return; }
-      setBatchResult({ registered: data.registered, duplicates: data.duplicates, results: data.results });
+      const nextReceipt: BatchReceipt = data;
+      if (previousReceipt) {
+        const nextMailStatuses = new Map(nextReceipt.results.map(item => [item.email, item.mailStatus]));
+        setBatchResult({
+          ...previousReceipt,
+          results: previousReceipt.results.map(item => ({ ...item, mailStatus: nextMailStatuses.get(item.email) ?? item.mailStatus })),
+        });
+      } else {
+        setBatchResult(nextReceipt);
+      }
       setStep("batchSuccess");
     } catch { setError("연결 오류입니다."); } finally { setLoading(false); }
   }
@@ -155,6 +178,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
 
     let emails: string[];
     let notesLines: string[];
+    let teachers: { name: string; email: string; subject: string }[] | undefined;
 
     if (purchaseMode === "bulk") {
       const parsed = purchaseBulkEmails
@@ -174,7 +198,8 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
         if (!t.name.trim() || !t.email.trim()) { setError("이름과 이메일을 모두 입력해주세요."); return; }
         if (!emailRe.test(t.email.trim())) { setError(`유효하지 않은 이메일: ${t.email}`); return; }
       }
-      emails = filled.map((t) => t.email.trim().toLowerCase());
+      teachers = filled.map(t => ({ name: t.name.trim(), email: t.email.trim().toLowerCase(), subject: t.subject.trim() }));
+      emails = teachers.map(t => t.email);
       if (new Set(emails).size !== emails.length) { setError("중복된 이메일이 있습니다."); return; }
       notesLines = ["[INDIVIDUAL_PURCHASE]", ...filled.map((t, i) => `Teacher ${i + 1}: ${t.name.trim()} <${t.email.trim()}>${t.subject.trim() ? ` · ${t.subject.trim()}` : ""}`)];
     }
@@ -202,6 +227,9 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create",
+          registrationSource: "personal_purchase",
+          expectedSchoolLicenseId: matchedSchool?.coveredBySchoolLicense ? matchedSchool.id : undefined,
+          teachers,
           type: "upgrade",
           schoolName: purchaseSchoolName.trim(),
           schoolNameEn,
@@ -213,7 +241,19 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "등록에 실패했습니다."); return; }
-      setStep("success");
+      if (data.registrationMode === "school") {
+        setSchoolId(data.schoolId);
+        setSchoolCode("");
+        setBatchResult({
+          registered: data.registered, duplicates: data.duplicates,
+          results: data.results, coveredSchool: data.schoolName,
+        });
+        setStep("batchSuccess");
+      } else {
+        setApprovalStatus(null);
+        setMailStatus("");
+        setStep("success");
+      }
     } catch { setError("연결 오류입니다."); } finally { setLoading(false); }
   }
 
@@ -507,7 +547,10 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                 </svg>
               </div>
               <div>
-                <h3 className="text-2xl font-bold text-gray-900">일괄 접수 완료</h3>
+                <h3 className="text-2xl font-bold text-gray-900">{batchResult.coveredSchool ? "학교 소속 교사 등록 접수" : "일괄 접수 완료"}</h3>
+                {batchResult.coveredSchool && (
+                  <p className="mt-2 text-sm text-gray-600"><strong>{batchResult.coveredSchool}</strong>의 기존 Snorkl 이용권으로 접수했습니다. 추가 비용은 없습니다.</p>
+                )}
                 <div className="mt-4 space-y-2">
                   <div className="inline-flex items-center gap-2 bg-green-50 rounded-lg px-4 py-2">
                     <span className="text-green-600 font-bold text-lg">{batchResult.registered}명</span>
@@ -519,8 +562,9 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                     </div>
                   )}
                 </div>
-                {showBatchVerification && <p className="text-base text-gray-500 mt-3">
-                  {hasPriorDispatch ? "‘확인 메일 발송’으로 표시된 주소는 메일의 확인 링크를 눌러 주세요." : "각 이메일로 보낸 확인 링크를 눌러 주세요."} 이메일 확인 후 학교 도메인 이메일은 <span className="font-semibold text-gray-700">자동 승인</span>, 그 외는 <span className="font-semibold text-gray-700">학교 관리자 승인</span> 후 업그레이드됩니다.
+                {verificationResults.length > 0 && <p className="text-base text-gray-500 mt-3">
+                  {verificationResults.some(item => item.mailStatus === "sent") && "‘확인 메일 발송’으로 표시된 주소는 받은 메일의 확인 링크를 눌러 주세요. "}
+                  이메일 확인 후 학교 도메인 이메일은 <span className="font-semibold text-gray-700">자동 승인</span>, 그 외는 <span className="font-semibold text-gray-700">학교 관리자 승인</span> 후 업그레이드됩니다.
                 </p>}
                 {batchResult.results?.map(item => (
                   <p key={item.email} className="text-sm">{item.email}: {
@@ -529,7 +573,8 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                     : item.mailStatus === "already_registered" ? "이미 등록됨" : "발송 실패 또는 재발송 대기"
                   }</p>
                 ))}
-                {showBatchVerification && <Button disabled={loading} onClick={submitBatch}>미확인 이메일 다시 보내기</Button>}
+                {verificationResults.length > 0 && <Button disabled={loading} onClick={submitBatch}>미확인 이메일 다시 보내기</Button>}
+                {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
                 <p className="mt-3 text-sm text-gray-600">{UPGRADE_EMAIL_NOTICE}</p>
               </div>
               <Button variant="outline" onClick={reset} className="border-2 border-gray-200 text-gray-700 font-semibold h-11 rounded-xl hover:bg-gray-50">
@@ -548,7 +593,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
               </div>
               <div>
                 <h3 className="text-2xl font-bold text-gray-900">
-                  {approvalStatus === "unverified" ? "이메일 확인이 필요합니다" : "등록 접수 완료"}
+                  {approvalStatus === "unverified" ? "이메일 확인이 필요합니다" : approvalStatus === null ? "교사 개인구매 요청 접수" : "등록 접수 완료"}
                 </h3>
                 {mailStatus === "prior_dispatch" ? (
                   <p className="text-base text-gray-500 mt-2">이 이메일의 업그레이드 요청은 이미 Snorkl 본사에 전달됐습니다. 추가 승인 없이 재신청이 접수됐습니다.</p>
@@ -654,10 +699,16 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
 
               <div className="space-y-1.5">
                 <Label htmlFor="purchase-school-name" className={labelCls}>소속 학교 / 기관 *</Label>
-                <Input id="purchase-school-name" placeholder="예: 서울 OO고등학교" value={purchaseSchoolName} onChange={(e) => setPurchaseSchoolName(e.target.value)} autoFocus className={inputCls} />
+                <Input id="purchase-school-name" aria-describedby="purchase-license-guide" placeholder="예: 서울 OO고등학교" value={purchaseSchoolName} onChange={(e) => setPurchaseSchoolName(e.target.value)} autoFocus className={inputCls} />
+                {!matchedSchool?.coveredBySchoolLicense && <p id="purchase-license-guide" className="text-xs text-gray-600">이용 중인 학교 이용권이 확인되면 추가 비용 없이 학교 소속 교사로 접수됩니다.</p>}
               </div>
 
-              {matchedSchool && (
+              {matchedSchool?.coveredBySchoolLicense ? (
+                <div id="purchase-license-guide" role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                  <p className="text-sm font-bold text-emerald-900">{matchedSchool.name} 학교 이용권이 확인됐습니다.</p>
+                  <p className="mt-1 text-sm text-emerald-800">아래에 교사 정보를 입력하고 등록하면 추가 비용 없이 학교 소속 교사로 접수됩니다.</p>
+                </div>
+              ) : matchedSchool && (
                 <div className="rounded-xl bg-amber-50 border-2 border-amber-200 p-4 space-y-2.5">
                   <div className="flex items-start gap-2">
                     <span className="text-lg">🏫</span>

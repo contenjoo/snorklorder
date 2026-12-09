@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { withAccountHistory } from "@/lib/account-history-db";
+import { isLegacyPersonalForm, registerCoveredPurchase } from "@/lib/personal-purchase-registration";
 import { NextRequest, NextResponse, after } from "next/server";
 import { db } from "@/db";
 import { accountRequests, billingCycleItems, billingCycles, marketOrderVoidFences } from "@/db/schema";
@@ -202,7 +203,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: marketAuth.error }, { status: marketAuth.status });
     }
 
-    const isAuthenticated = isApiKeyAuth || (await checkAuth());
+    // The public purchase form can also be used by a signed-in administrator.
+    const isPersonalForm = data.registrationSource === "personal_purchase" || isLegacyPersonalForm(data);
+    const isAuthenticated = isApiKeyAuth || (!isPersonalForm && await checkAuth());
     if (!isApiKeyAuth && containsMarketIdentity(data)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -308,6 +311,14 @@ export async function POST(req: NextRequest) {
 
     if (!normalizedSchoolName) {
       return NextResponse.json({ error: "schoolName is required" }, { status: 400 });
+    }
+
+    if (!isAuthenticated) {
+      if (String(data.schoolName).trim().length > 120 || emailList.some(email => !isValidEmail(email) || email.length > 254)) {
+        return NextResponse.json({ error: "학교명과 신청 이메일을 확인해 주세요." }, { status: 400 });
+      }
+      const registration = await registerCoveredPurchase(req, normalizedSchoolName, uniqueValidEmails, data);
+      if (registration) return registration;
     }
 
     const resolvedSchoolNameEn = await resolveAccountRequestSchoolNameEn(

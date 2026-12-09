@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import { db } from "@/db";
 import { teachers, schools, emailVerificationTokens } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { checkEmailSendLimit, isValidEmail } from "@/lib/security";
 import { getTransporter, BASE_URL, escapeHtml, logEmail } from "@/lib/email";
 
@@ -43,21 +43,38 @@ const registrationFields = {
   status: teachers.status,
 };
 
+export type TeacherRegistration = { name: string; email: string; subject: string | null };
+
+// Write missing members together. Retrying a partially delivered verification batch
+// reuses the same teacher rows and keeps each existing registration's approval state.
+export async function registerTeachers(schoolId: number, entries: TeacherRegistration[]) {
+  const matches = (emails: string[]) => and(eq(teachers.schoolId, schoolId), inArray(teachers.email, emails));
+  const existing = await db.select(registrationFields).from(teachers)
+    .where(matches(entries.map(entry => entry.email)));
+  const byEmail = new Map(existing.map(teacher => [teacher.email, teacher]));
+  const missing = entries.filter(entry => !byEmail.has(entry.email)).sort((a, b) => a.email.localeCompare(b.email));
+  const inserted = missing.length ? await db.insert(teachers)
+    .values(missing.map(entry => ({
+      ...entry, schoolId, verificationStatus: 'unverified', status: 'pending', emailVerifiedAt: null,
+    })))
+    .onConflictDoNothing().returning(registrationFields) : [];
+  for (const teacher of inserted) byEmail.set(teacher.email, teacher);
+  const insertedEmails = new Set(inserted.map(teacher => teacher.email));
+
+  // A concurrent submission can win the unique-key race. Recover the special
+  // receipt in that case without requesting a second ordinary verification email.
+  const raced = missing.filter(entry => !byEmail.has(entry.email)).map(entry => entry.email);
+  if (raced.length) {
+    const prior = await db.select(registrationFields).from(teachers)
+      .where(and(matches(raced), eq(teachers.approvedBy, 'prior_dispatch')));
+    for (const teacher of prior) byEmail.set(teacher.email, teacher);
+  }
+  return entries.map(entry => ({ teacher: byEmail.get(entry.email), duplicate: !insertedEmails.has(entry.email) }));
+}
+
 export async function registerTeacher(schoolId: number, name: string, email: string, subject: string | null) {
-  const sameAccount = and(eq(teachers.schoolId, schoolId), eq(teachers.email, email));
-  const [existing] = await db.select(registrationFields).from(teachers).where(sameAccount);
-  if (existing) return { teacher: existing, duplicate: true };
-
-  const [teacher] = await db.insert(teachers)
-    .values({ schoolId, name, email, subject, status: 'pending', verificationStatus: 'unverified', emailVerifiedAt: null })
-    .onConflictDoNothing().returning(registrationFields);
-  if (teacher) return { teacher, duplicate: false };
-
-  // Another request inserted this address first. Recover its prior dispatch receipt
-  // without sending a second verification email for an ordinary concurrent insert.
-  const [prior] = await db.select(registrationFields).from(teachers)
-    .where(and(sameAccount, eq(teachers.approvedBy, 'prior_dispatch')));
-  return { teacher: prior, duplicate: true };
+  const [result] = await registerTeachers(schoolId, [{ name, email, subject }]);
+  return result;
 }
 
 export async function registrationMailStatus(request: Request, teacher: Awaited<ReturnType<typeof registerTeacher>>['teacher']) {

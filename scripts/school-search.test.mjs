@@ -47,3 +47,25 @@ test("the query searches both names, preserves literal wildcard characters, and 
   await fetchQuery("A %_\\");
   assert.equal(dialect.sqlToQuery(filter).params[0], "%a\\%\\_\\\\%");
 });
+
+test("only an exact purchase search previews verified coverage for that same school", async () => {
+  let coverage = { status: "active", school };
+  let lookups = 0;
+  const db = { select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [school] }) }) }) }) };
+  const get = moduleLoader({
+    "@/db": { db }, "next/server": { NextResponse: Response },
+    "@/lib/school-license": { resolveSchoolLicense: async () => { lookups++; return coverage; } },
+  })("@/app/api/schools/search/route").GET;
+  const preview = async (q, purpose = "personal_purchase") => {
+    const response = await get({ nextUrl: new URL("https://example.test/?" + new URLSearchParams({ q, purpose })) });
+    return (await response.json())[0]?.coveredBySchoolLicense;
+  };
+  assert.equal(await preview("경기", "personal_purchase"), undefined);
+  assert.equal(await preview("경기창조고", "search"), undefined);
+  assert.equal(lookups, 0);
+  assert.equal(await preview("경기창조고"), true);
+  coverage = { status: "active", school: { ...school, id: 2 } };
+  assert.equal(await preview("경기창조고"), undefined);
+  coverage = { status: "uncertain" };
+  assert.equal(await preview("경기창조고"), undefined);
+});
