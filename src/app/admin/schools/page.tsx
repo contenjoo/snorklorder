@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useSchoolData } from "@/lib/use-data";
+import { compactSchoolName } from "@/lib/school-search";
 import { schoolLevel, levelBadgeCls } from "@/lib/school-level";
 import { STATUS_DOT, STATUS_TEXT } from "@/lib/status";
 import { teamColor } from "@/lib/teams";
@@ -134,7 +135,7 @@ export default function SchoolsPage() {
     for (const s of schools) {
       if (showSection === "teams" && !isGroupPurchase(s)) continue;
       if (showSection === "individual" && isGroupPurchase(s)) continue;
-      const searchable = [s.name, s.nameEn, s.code, s.region, s.team,
+      const searchable = [s.name, s.nameEn, compactSchoolName(s.name), compactSchoolName(s.nameEn), s.code, s.region, s.team,
         ...s.teachers.flatMap(t => [t.name, t.email])].filter(Boolean).join(" ").toLowerCase();
       if (!terms.every(term => searchable.includes(term))) continue;
       const schoolRegion = s.region?.trim() || "지역 미등록";

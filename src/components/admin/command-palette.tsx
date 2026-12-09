@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
+import { compactSchoolName } from "@/lib/school-search";
 import { toChoseong, isChoseongQuery } from "@/lib/hangul";
 
 // ── 데이터셋 ──────────────────────────────────────────────────────────────
@@ -79,6 +80,8 @@ function fieldScore(field: string | null | undefined, q: string, cho: boolean, w
 function searchAll(ds: Dataset, rawQuery: string): Item[] {
   const cho = isChoseongQuery(rawQuery);
   const q = cho ? rawQuery.replace(/\s/g, "") : rawQuery.toLowerCase();
+  const schoolQuery = compactSchoolName(q);
+  const schoolScore = (name: string | null, weight: number) => fieldScore(compactSchoolName(name), schoolQuery, cho, weight);
   const out: Item[] = [];
 
   for (const a of ACTIONS) {
@@ -87,7 +90,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
   }
   for (const s of ds.schools) {
     const sc = Math.max(
-      fieldScore(s.name, q, cho, 100), fieldScore(s.nameEn, q, cho, 70),
+      schoolScore(s.name, 100), schoolScore(s.nameEn, 70),
       fieldScore(s.code, q, cho, 60), fieldScore(s.domain, q, cho, 60),
       fieldScore(s.team, q, cho, 40),
     );
@@ -99,7 +102,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
   for (const t of ds.teachers) {
     const sc = Math.max(
       fieldScore(t.name, q, cho, 90), fieldScore(t.email, q, cho, 80),
-      fieldScore(t.subject, q, cho, 70), fieldScore(t.schoolName, q, cho, 30),
+      fieldScore(t.subject, q, cho, 70), schoolScore(t.schoolName, 30),
     );
     if (sc > 0) out.push({
       key: `t-${t.id}`, section: "교사", icon: "👩‍🏫", title: t.name,
@@ -109,7 +112,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
   }
   for (const a of ds.accounts) {
     const sc = Math.max(
-      fieldScore(a.schoolName, q, cho, 80), fieldScore(a.schoolNameEn, q, cho, 50),
+      schoolScore(a.schoolName, 80), schoolScore(a.schoolNameEn, 50),
       fieldScore(a.emails, q, cho, 60),
     );
     if (sc > 0) out.push({
@@ -120,7 +123,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
     });
   }
   for (const d of ds.domains) {
-    const sc = Math.max(fieldScore(d.schoolName, q, cho, 80), fieldScore(d.domain, q, cho, 80));
+    const sc = Math.max(schoolScore(d.schoolName, 80), fieldScore(d.domain, q, cho, 80));
     if (sc > 0) out.push({
       key: `d-${d.id}`, section: "도메인", icon: "🌐", title: d.schoolName,
       meta: STATUS_KO[d.status] || d.status, mono: `@${d.domain.replace(/^@/, "")}`,
@@ -128,7 +131,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
     });
   }
   for (const r of ds.requests) {
-    const sc = Math.max(fieldScore(r.name, q, cho, 70), fieldScore(r.contactEmail, q, cho, 60));
+    const sc = Math.max(schoolScore(r.name, 70), fieldScore(r.contactEmail, q, cho, 60));
     if (sc > 0) out.push({
       key: `r-${r.id}`, section: "학교 등록 요청", icon: "📥", title: r.name,
       meta: STATUS_KO[r.status] || r.status, mono: r.contactEmail,

@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useSchoolData } from "@/lib/use-data";
+import { compactSchoolName } from "@/lib/school-search";
 import { schoolLevel, levelBadgeCls, type SchoolLevel } from "@/lib/school-level";
 import { PageHeader, StatDivider, EmptyState } from "@/components/admin/ui";
 import { STATUS_DOT, STATUS_TEXT } from "@/lib/status";
@@ -77,6 +78,7 @@ export default function TeachersPage() {
     if (lv === "초" || lv === "중" || lv === "고") setFilterLevel(lv);
   }, []);
 
+  const schoolQuery = compactSchoolName(search);
   const individualTeachers = useMemo(() => {
     const result: IndividualTeacher[] = [];
     for (const r of accountRequests) {
@@ -94,14 +96,14 @@ export default function TeachersPage() {
     let filtered = individualTeachers;
     if (search) {
       const q = search.toLowerCase();
-      filtered = filtered.filter((t) => t.email.toLowerCase().includes(q) || t.schoolName.toLowerCase().includes(q));
+      filtered = filtered.filter((t) => t.email.toLowerCase().includes(q) || compactSchoolName(t.schoolName).includes(schoolQuery));
     }
     for (const t of filtered) {
       if (!grouped.has(t.schoolName)) grouped.set(t.schoolName, []);
       grouped.get(t.schoolName)!.push(t);
     }
     return Array.from(grouped.entries()).sort((a, b) => b[1].length - a[1].length);
-  }, [individualTeachers, search]);
+  }, [individualTeachers, search, schoolQuery]);
 
   const filteredSchools = useMemo(() => {
     return schools
@@ -111,8 +113,9 @@ export default function TeachersPage() {
         if (filterStatus !== "all") teachers = teachers.filter((t) => t.status === filterStatus);
         if (search) {
           const q = search.toLowerCase();
+          const schoolMatches = compactSchoolName(s.name).includes(schoolQuery) || compactSchoolName(s.nameEn).includes(schoolQuery);
           teachers = teachers.filter((t) =>
-            t.name.toLowerCase().includes(q) || t.email.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) ||
+            t.name.toLowerCase().includes(q) || t.email.toLowerCase().includes(q) || schoolMatches ||
             (t.subject ?? "").toLowerCase().includes(q)
           );
         }
@@ -120,7 +123,7 @@ export default function TeachersPage() {
       })
       .filter((s) => s.teachers.length > 0)
       .sort((a, b) => b.teachers.length - a.teachers.length);
-  }, [schools, search, filterStatus, filterLevel]);
+  }, [schools, search, schoolQuery, filterStatus, filterLevel]);
 
   // Stats
   const allTeachers = schools.flatMap(s => s.teachers);

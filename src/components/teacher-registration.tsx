@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UPGRADE_EMAIL_NOTICE, useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
+import { compactSchoolName, registrationSchoolMatch } from "@/lib/school-search";
 import { isGroupPurchaseTeam } from "@/lib/teams";
 
 type Step = "choose" | "schoolFind" | "schoolForm" | "batchForm" | "success" | "batchSuccess" | "request" | "requestSent" | "purchaseForm";
@@ -29,13 +30,12 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   const [schoolNameEn, setSchoolNameEn] = useState(initialSchool?.nameEn ?? "");
   const [notice, setNotice] = useState(linkNotice ?? "");
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<SchoolResult[]>([]);
+  const [searchResponse, setSearchResponse] = useState<{ query: string; schools: SchoolResult[] } | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [searchTimer, setSearchTimer] = useState<NodeJS.Timeout | null>(null);
   const [reqName, setReqName] = useState("");
   const [reqNameEn, setReqNameEn] = useState("");
   const [reqRegion, setReqRegion] = useState("");
@@ -52,44 +52,32 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   const [purchaseTeachers, setPurchaseTeachers] = useState<{ name: string; email: string; subject: string }[]>([{ name: "", email: "", subject: "" }]);
   const [purchaseMode, setPurchaseMode] = useState<"individual" | "bulk">("individual");
   const [purchaseBulkEmails, setPurchaseBulkEmails] = useState("");
-  const [matchedSchool, setMatchedSchool] = useState<SchoolResult | null>(null);
   const [approvalStatus, setApprovalStatus] = useState<"approved" | "email_verified" | "unverified" | null>(null);
   const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
 
-  useEffect(() => {
-    if (step !== "purchaseForm") { setMatchedSchool(null); return; }
-    const q = purchaseSchoolName.trim();
-    if (q.length < 2) { setMatchedSchool(null); return; }
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/schools/search?q=${encodeURIComponent(q)}`);
-        const list = (await res.json()) as SchoolResult[];
-        const exact = list.find((s) => s.name === q || s.nameEn === q);
-        const groupHit = (exact ?? list[0]);
-        setMatchedSchool(groupHit && isGroupPurchaseTeam(groupHit.team) ? groupHit : null);
-      } catch { /* ignore */ }
-    }, 350);
-    return () => clearTimeout(t);
-  }, [purchaseSchoolName, step]);
+  const query = compactSchoolName(step === "purchaseForm" ? purchaseSchoolName : searchQuery);
+  const currentSearch = searchResponse?.query === query ? searchResponse : null;
+  const searchResults = currentSearch?.schools ?? [];
+  const matchedSchool = step === "purchaseForm" ? registrationSchoolMatch(searchResults, query) : null;
+  const isSchoolSearch = step === "purchaseForm" || (step === "schoolFind" && findMode === "search");
 
   useEffect(() => {
-    const trimmedQuery = searchQuery.trim();
-    if (trimmedQuery.length < 2) { setSearchResults([]); return; }
-    if (searchTimer) clearTimeout(searchTimer);
-    const t = setTimeout(async () => {
+    if (!isSchoolSearch || query.length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/schools/search?q=${encodeURIComponent(trimmedQuery)}`);
-        setSearchResults(await res.json());
-      } catch { /* ignore */ }
+        const res = await fetch(`/api/schools/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        if (!res.ok) return;
+        const schools = await res.json() as SchoolResult[];
+        if (!controller.signal.aborted) setSearchResponse({ query, schools });
+      } catch { /* Ignore superseded or unavailable searches. */ }
     }, 300);
-    setSearchTimer(t);
-    return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery]);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [isSchoolSearch, query]);
 
   function selectSchool(s: SchoolResult) {
     setSchoolId(s.id); setSchoolCode(""); setSchoolName(s.name); setSchoolNameEn(s.nameEn || "");
-    setSearchQuery(""); setSearchResults([]); setError(""); setNotice(""); setStep("schoolForm");
+    setSearchQuery(""); setSearchResponse(null); setError(""); setNotice(""); setStep("schoolForm");
   }
 
   async function lookupCode() {
@@ -154,7 +142,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
 
   function reset() {
     setNotice(""); setSchoolId(null); setApprovalStatus(null); setMailStatus(""); setStep("choose"); setSchoolCode(""); setSchoolName(""); setSchoolNameEn("");
-    setSearchQuery(""); setSearchResults([]); setName(""); setEmail("");
+    setSearchQuery(""); setSearchResponse(null); setName(""); setEmail("");
     setSubject(""); setError(""); setBatchEmails(""); setBatchResult(null);
     setReqName(""); setReqNameEn(""); setReqRegion(""); setReqDomain(""); setReqContactName(""); setReqContactEmail("");
     setPurchaseSchoolName(""); setPurchaseTeachers([{ name: "", email: "", subject: "" }]);
@@ -392,7 +380,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                       })}
                     </div>
                   )}
-                  {searchQuery.length >= 2 && searchResults.length === 0 && (
+                  {currentSearch && searchResults.length === 0 && (
                     <div className="text-center py-4 bg-gray-50 rounded-xl">
                       <p className="text-sm text-gray-500 font-medium">검색 결과가 없습니다</p>
                       <button onClick={() => { setReqName(searchQuery); setStep("request"); setError(""); }}
@@ -674,25 +662,18 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                   <div className="flex items-start gap-2">
                     <span className="text-lg">🏫</span>
                     <div className="flex-1">
-                      <p className="text-sm font-bold text-amber-900">단체구매한 학교입니다</p>
+                      <p className="text-sm font-bold text-amber-900">{isGroupPurchaseTeam(matchedSchool.team) ? "단체구매한 학교입니다" : "등록된 학교입니다"}</p>
                       <p className="text-xs text-amber-800 mt-0.5">
-                        <b>{matchedSchool.name}</b>은(는) <b>{matchedSchool.team}</b> 단체구매로 등록된 학교예요.
-                        학교 단체구매로 등록하시면 함께 일괄 처리됩니다.
+                        <b>{matchedSchool.name}</b> 소속 교사는 학교 등록 화면에서 신청할 수 있습니다.
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSchoolId(matchedSchool.id); setSchoolCode("");
-                      setSchoolName(matchedSchool.name);
-                      setSchoolNameEn(matchedSchool.nameEn || "");
-                      setError("");
-                      setStep("schoolForm");
-                    }}
+                    onClick={() => selectSchool(matchedSchool)}
                     className="w-full h-10 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors"
                   >
-                    학교 단체구매로 등록하기 →
+                    학교 소속 교사로 등록하기 →
                   </button>
                 </div>
               )}

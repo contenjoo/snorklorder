@@ -49,6 +49,7 @@ import PartnerOrderDialog from "@/components/admin/partner-order-dialog";
 import BillingCyclePanel from "@/components/admin/billing-cycle-panel";
 import SchoolStoreLinkDialog from "@/components/admin/school-store-link-dialog";
 import { extensionRequestError } from "@/lib/account-extension";
+import { compactSchoolName } from "@/lib/school-search";
 import { schoolRenewalDraft } from "@/lib/school-renewal";
 
 const LicenseCertificateDialog = dynamic(() => import("@/components/admin/license-certificate-dialog"), { ssr: false });
@@ -1019,6 +1020,7 @@ function AccountsPageContent() {
             termYears: r.termYears,
     }));
 
+  const schoolQuery = compactSchoolName(search);
   const filtered = requests.filter((r) => {
     if (filter !== "all" && r.status !== filter) return false;
     if (filterChannel !== "all" && (r.channel || "company") !== filterChannel) return false;
@@ -1028,7 +1030,7 @@ function AccountsPageContent() {
     if (filterInvoice !== "all" && (r.needsInvoice ? "필요" : "불필요") !== filterInvoice) return false;
     if (search) {
       const q = search.toLowerCase();
-      if (!r.schoolName.toLowerCase().includes(q) && !r.emails.toLowerCase().includes(q)) return false;
+      if (!compactSchoolName(r.schoolName).includes(schoolQuery) && !compactSchoolName(r.schoolNameEn).includes(schoolQuery) && !r.emails.toLowerCase().includes(q)) return false;
     }
     return true;
   });
