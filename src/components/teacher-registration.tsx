@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { UPGRADE_EMAIL_NOTICE, useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
 import { isGroupPurchaseTeam } from "@/lib/teams";
 
 type Step = "choose" | "schoolFind" | "schoolForm" | "batchForm" | "success" | "batchSuccess" | "request" | "requestSent" | "purchaseForm";
@@ -49,6 +50,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   const [purchaseBulkEmails, setPurchaseBulkEmails] = useState("");
   const [matchedSchool, setMatchedSchool] = useState<SchoolResult | null>(null);
   const [approvalStatus, setApprovalStatus] = useState<"approved" | "email_verified" | "unverified" | null>(null);
+  const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
 
   useEffect(() => {
     if (step !== "purchaseForm") { setMatchedSchool(null); return; }
@@ -100,6 +102,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
 
   async function submitSchoolTeacher() {
     if (!name.trim() || !email.trim()) { setError("이름과 이메일은 필수입니다."); return; }
+    if (step === "schoolForm" && !(await confirmEmails([email]))) return;
     setLoading(true); setError("");
     try {
       const res = await fetch("/api/register", {
@@ -116,6 +119,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   async function submitBatch() {
     const emails = batchEmails.split(/[\n,;]+/).map((e) => e.trim()).filter((e) => e && e.includes("@"));
     if (emails.length === 0) { setError("유효한 이메일을 입력해주세요."); return; }
+    if (step === "batchForm" && !(await confirmEmails(emails))) return;
     setLoading(true); setError("");
     try {
       const res = await fetch("/api/register/batch", {
@@ -182,6 +186,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
       notesLines = ["[INDIVIDUAL_PURCHASE]", ...filled.map((t, i) => `Teacher ${i + 1}: ${t.name.trim()} <${t.email.trim()}>${t.subject.trim() ? ` · ${t.subject.trim()}` : ""}`)];
     }
 
+    if (!(await confirmEmails(emails))) return;
     setLoading(true); setError("");
     try {
       // 학교명 영문 자동 번역 (실패해도 등록은 계속 진행)
@@ -225,6 +230,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 flex items-center justify-center p-4">
+      {confirmationDialog}
       {/* 담당 과목 자동완성 — 자유 입력은 유지하되 표준 과목명으로 유도해 데이터 정규화 */}
       <datalist id="subject-options">
         {["국어", "영어", "수학", "과학", "사회", "역사", "도덕", "정보", "체육", "음악", "미술", "기술가정", "제2외국어", "진로", "특수", "보건", "사서", "상담", "초등 담임"].map((s) => (
@@ -425,7 +431,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                 <span className="text-base">⚡</span>
                 <p className="text-sm text-amber-800 font-medium">
                   <a href="https://snorkl.app" target="_blank" rel="noopener noreferrer" className="underline font-bold">snorkl.app</a>
-                  에서 가입한 이메일과 동일한 이메일을 입력해주세요.
+                  에서 평소 Google로 로그인할 때 사용하는 이메일을 입력해 주세요.
                 </p>
               </div>
 
@@ -465,7 +471,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
               <div className="flex items-start gap-2 rounded-xl bg-green-50 border border-green-200 p-3">
                 <span className="text-base">📋</span>
                 <p className="text-sm text-green-800 font-medium">
-                  여러 선생님의 이메일을 한번에 등록합니다. <b>Snorkl 가입 이메일</b>을 입력해주세요.
+                  각 선생님이 Snorkl에서 <b>Google로 로그인할 때 사용하는 이메일</b>을 입력해 주세요.
                 </p>
               </div>
 
@@ -525,6 +531,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                 </p>
                 {batchResult?.results?.map(item=><p key={item.email} className="text-sm">{item.email}: {item.mailStatus==='sent'?'확인 메일 발송':item.mailStatus==='already_registered'?'이미 등록됨':'발송 실패 또는 재발송 대기'}</p>)}
                 <Button disabled={loading} onClick={submitBatch}>미확인 이메일 다시 보내기</Button>
+                <p className="mt-3 text-sm text-gray-600">{UPGRADE_EMAIL_NOTICE}</p>
               </div>
               <Button variant="outline" onClick={reset} className="border-2 border-gray-200 text-gray-700 font-semibold h-11 rounded-xl hover:bg-gray-50">
                 처음으로
@@ -557,6 +564,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                     <br /><span className="font-semibold text-gray-700">처리까지 1~2 영업일</span> 소요됩니다.
                   </p>
                 )}
+                <p className="mt-3 text-sm text-gray-600">{UPGRADE_EMAIL_NOTICE}</p>
               </div>
               <Button variant="outline" onClick={reset} className="border-2 border-gray-200 text-gray-700 font-semibold h-11 rounded-xl hover:bg-gray-50">
                 다른 교사 등록하기
@@ -638,7 +646,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                 <span className="text-base">⚡</span>
                 <p className="text-sm text-amber-800 font-medium">
                   <a href="https://snorkl.app" target="_blank" rel="noopener noreferrer" className="underline font-bold">snorkl.app</a>
-                  에서 가입한 이메일과 동일한 이메일을 입력해주세요.
+                  에서 평소 Google로 로그인할 때 사용하는 이메일을 입력해 주세요.
                 </p>
               </div>
 

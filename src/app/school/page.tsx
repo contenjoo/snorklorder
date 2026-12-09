@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { UPGRADE_EMAIL_NOTICE, useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
 import { schoolJoinUrl } from "@/lib/school-link";
 
 type Teacher = {
@@ -100,6 +101,7 @@ export default function SchoolDashboardPage() {
   const [addMsg, setAddMsg] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [search, setSearch] = useState("");
+  const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
 
   const load = useCallback(async () => {
     const res = await fetch("/api/school/summary");
@@ -117,13 +119,21 @@ export default function SchoolDashboardPage() {
   }, [load]);
 
   const addTeachers = useCallback(async () => {
+    const emails = [...new Set(addInput.split(/[\n,;]+/)
+      .map((value) => value.trim().slice(0, 254).toLowerCase())
+      .filter((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)))];
+    if (!emails.length || emails.length > 200) {
+      setAddMsg("유효한 이메일을 1개에서 200개까지 입력해 주세요.");
+      return;
+    }
+    if (!(await confirmEmails(emails))) return;
     setAddBusy(true);
     setAddMsg(null);
     try {
       const res = await fetch("/api/school/teachers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emails: addInput }),
+        body: JSON.stringify({ emails }),
       });
       if (res.status === 401) {
         window.location.href = "/school/login";
@@ -155,7 +165,7 @@ export default function SchoolDashboardPage() {
     } finally {
       setAddBusy(false);
     }
-  }, [addInput, load]);
+  }, [addInput, confirmEmails, load]);
 
   const act = useCallback(
     async (id: number, action: "approve" | "reject") => {
@@ -238,6 +248,7 @@ export default function SchoolDashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl p-6">
+      {confirmationDialog}
       {/* Header */}
       <header className="mb-8">
         <h1 className="text-2xl font-bold text-slate-900">{schoolTitle}</h1>
@@ -300,11 +311,13 @@ export default function SchoolDashboardPage() {
           </p>
           <textarea
             value={addInput}
+            disabled={addBusy}
             onChange={(e) => setAddInput(e.target.value)}
             placeholder="이메일을 줄바꿈 또는 쉼표로 구분해 붙여넣기"
             rows={4}
             className="w-full rounded-md border border-slate-300 p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-300"
           />
+          <p className="mt-2 text-sm text-slate-600">{UPGRADE_EMAIL_NOTICE}</p>
           <div className="mt-3 flex items-center gap-3">
             <button
               onClick={addTeachers}
