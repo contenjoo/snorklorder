@@ -44,6 +44,10 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   const [reqContactEmail, setReqContactEmail] = useState("");
   const [batchEmails, setBatchEmails] = useState("");
   const [batchResult, setBatchResult] = useState<{ registered: number; duplicates: number; results?: {email:string;mailStatus:string}[] } | null>(null);
+  const hasPriorDispatch = batchResult?.results?.some(item => item.mailStatus === "prior_dispatch");
+  const showBatchVerification = !hasPriorDispatch || batchResult?.results?.some(
+    item => item.mailStatus !== "prior_dispatch" && item.mailStatus !== "already_registered"
+  );
   const [purchaseSchoolName, setPurchaseSchoolName] = useState("");
   const [purchaseTeachers, setPurchaseTeachers] = useState<{ name: string; email: string; subject: string }[]>([{ name: "", email: "", subject: "" }]);
   const [purchaseMode, setPurchaseMode] = useState<"individual" | "bulk">("individual");
@@ -111,7 +115,8 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error?.includes("already registered") ? "이미 등록된 이메일입니다." : (data.error || "등록 실패")); return; }
-      setApprovalStatus("unverified"); setMailStatus(data.mailStatus);
+      setApprovalStatus(data.mailStatus === "prior_dispatch" ? "approved" : "unverified");
+      setMailStatus(data.mailStatus);
       setStep("success");
     } catch { setError("연결 오류입니다."); } finally { setLoading(false); }
   }
@@ -526,11 +531,17 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                     </div>
                   )}
                 </div>
-                <p className="text-base text-gray-500 mt-3">
-                  각 이메일로 보낸 확인 링크를 눌러 주세요. 이메일 확인 후 학교 도메인 이메일은 <span className="font-semibold text-gray-700">자동 승인</span>, 그 외는 <span className="font-semibold text-gray-700">학교 관리자 승인</span> 후 업그레이드됩니다.
-                </p>
-                {batchResult?.results?.map(item=><p key={item.email} className="text-sm">{item.email}: {item.mailStatus==='sent'?'확인 메일 발송':item.mailStatus==='already_registered'?'이미 등록됨':'발송 실패 또는 재발송 대기'}</p>)}
-                <Button disabled={loading} onClick={submitBatch}>미확인 이메일 다시 보내기</Button>
+                {showBatchVerification && <p className="text-base text-gray-500 mt-3">
+                  {hasPriorDispatch ? "‘확인 메일 발송’으로 표시된 주소는 메일의 확인 링크를 눌러 주세요." : "각 이메일로 보낸 확인 링크를 눌러 주세요."} 이메일 확인 후 학교 도메인 이메일은 <span className="font-semibold text-gray-700">자동 승인</span>, 그 외는 <span className="font-semibold text-gray-700">학교 관리자 승인</span> 후 업그레이드됩니다.
+                </p>}
+                {batchResult.results?.map(item => (
+                  <p key={item.email} className="text-sm">{item.email}: {
+                    item.mailStatus === "prior_dispatch" ? "기존 본사 발송 건으로 접수 완료"
+                    : item.mailStatus === "sent" ? "확인 메일 발송"
+                    : item.mailStatus === "already_registered" ? "이미 등록됨" : "발송 실패 또는 재발송 대기"
+                  }</p>
+                ))}
+                {showBatchVerification && <Button disabled={loading} onClick={submitBatch}>미확인 이메일 다시 보내기</Button>}
                 <p className="mt-3 text-sm text-gray-600">{UPGRADE_EMAIL_NOTICE}</p>
               </div>
               <Button variant="outline" onClick={reset} className="border-2 border-gray-200 text-gray-700 font-semibold h-11 rounded-xl hover:bg-gray-50">
@@ -551,7 +562,9 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                 <h3 className="text-2xl font-bold text-gray-900">
                   {approvalStatus === "unverified" ? "이메일 확인이 필요합니다" : "등록 접수 완료"}
                 </h3>
-                {approvalStatus === "unverified" ? (
+                {mailStatus === "prior_dispatch" ? (
+                  <p className="text-base text-gray-500 mt-2">이 이메일의 업그레이드 요청은 이미 Snorkl 본사에 전달됐습니다. 추가 승인 없이 재신청이 접수됐습니다.</p>
+                ) : approvalStatus === "unverified" ? (
                   <div className="mt-3 space-y-3"><p>{mailStatus === "sent" ? "입력한 이메일로 확인 링크를 보냈습니다. 30분 안에 확인해 주세요." : mailStatus === "already_registered" ? "이미 등록된 이메일입니다." : "접수는 완료됐지만 확인 메일을 보내지 못했거나 재발송 대기 중입니다."}</p><Button disabled={loading} onClick={submitSchoolTeacher}>확인 메일 다시 받기</Button></div>
                 ) : approvalStatus === "email_verified" ? (
                   <p className="text-base text-gray-500 mt-2">

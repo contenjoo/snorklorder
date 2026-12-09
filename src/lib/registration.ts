@@ -35,10 +35,35 @@ export async function sendVerification(request:Request, teacher:{id:number;email
   return {status:'failed'};
  }
 }
-export async function registerTeacher(schoolId:number,name:string,email:string,subject:string|null) {
- const [existing]=await db.select({id:teachers.id,email:teachers.email,verificationStatus:teachers.verificationStatus}).from(teachers).where(and(eq(teachers.schoolId,schoolId),eq(teachers.email,email)));
- if(existing) return {teacher:existing,duplicate:true};
- const [teacher]=await db.insert(teachers).values({schoolId,name,email,subject,status:'pending',verificationStatus:'unverified',emailVerifiedAt:null}).onConflictDoNothing().returning({id:teachers.id,email:teachers.email,verificationStatus:teachers.verificationStatus});
- return {teacher,duplicate:!teacher};
+const registrationFields = {
+  id: teachers.id,
+  email: teachers.email,
+  verificationStatus: teachers.verificationStatus,
+  approvedBy: teachers.approvedBy,
+  status: teachers.status,
+};
+
+export async function registerTeacher(schoolId: number, name: string, email: string, subject: string | null) {
+  const sameAccount = and(eq(teachers.schoolId, schoolId), eq(teachers.email, email));
+  const [existing] = await db.select(registrationFields).from(teachers).where(sameAccount);
+  if (existing) return { teacher: existing, duplicate: true };
+
+  const [teacher] = await db.insert(teachers)
+    .values({ schoolId, name, email, subject, status: 'pending', verificationStatus: 'unverified', emailVerifiedAt: null })
+    .onConflictDoNothing().returning(registrationFields);
+  if (teacher) return { teacher, duplicate: false };
+
+  // Another request inserted this address first. Recover its prior dispatch receipt
+  // without sending a second verification email for an ordinary concurrent insert.
+  const [prior] = await db.select(registrationFields).from(teachers)
+    .where(and(sameAccount, eq(teachers.approvedBy, 'prior_dispatch')));
+  return { teacher: prior, duplicate: true };
+}
+
+export async function registrationMailStatus(request: Request, teacher: Awaited<ReturnType<typeof registerTeacher>>['teacher']) {
+  if (teacher?.verificationStatus === 'approved' && teacher.approvedBy === 'prior_dispatch'
+      && (teacher.status === 'sent' || teacher.status === 'upgraded')) return 'prior_dispatch';
+  if (teacher?.verificationStatus === 'unverified') return (await sendVerification(request, teacher)).status;
+  return 'already_registered';
 }
 export function normalizedEmail(value:unknown) {return typeof value==='string'&&value.trim().length<=254&&isValidEmail(value.trim())?value.trim().toLowerCase():null;}
