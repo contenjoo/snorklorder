@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { partnerOrderLocked, partnerOrderVersion, type PartnerOrderRow } from "@/lib/partner-order-admin";
+import { useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
+import { parsePartnerOrderEdit, partnerOrderLocked, partnerOrderVersion, type PartnerOrderRow } from "@/lib/partner-order-admin";
 
 export default function PartnerOrderDialog({ rows, onClose, onSaved }: {
   rows: (PartnerOrderRow & { partnerRequestId: string | null; billingCycleId: number | null })[];
@@ -17,11 +18,21 @@ export default function PartnerOrderDialog({ rows, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
   const locked = partnerOrderLocked(rows) || rows.some((row) => row.billingCycleId);
   async function submit(deleting: boolean) {
     if (busy || locked) return;
     setBusy(true); setError("");
     try {
+      if (!deleting) {
+        const edit = parsePartnerOrderEdit({ schoolName, schoolNameEn, items }, rows.map((row) => row.id));
+        if (!edit) {
+          setError("학교명·영문 학교명·교사명·과목·중복 없는 이메일을 확인해 주세요."); return;
+        }
+        const previousEmails = new Map(rows.map((row) => [row.id, row.emails.trim().toLowerCase()]));
+        const changedEmails = edit.items.filter((item) => item.emails !== previousEmails.get(item.id)).map((item) => item.emails);
+        if (changedEmails.length && !(await confirmEmails(changedEmails, { actionLabel: "확인하고 저장하기", completionNotice: "" }))) return;
+      }
       const res = await fetch(`/api/admin/partner-orders/${encodeURIComponent(rows[0].partnerRequestId!)}`, {
         method: deleting ? "DELETE" : "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ version: partnerOrderVersion(rows), schoolName, schoolNameEn, items }),
@@ -34,6 +45,7 @@ export default function PartnerOrderDialog({ rows, onClose, onSaved }: {
   }
   return <Dialog open onOpenChange={(value) => { if (!value && !busy) onClose(); }}>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      {confirmationDialog}
       <DialogHeader>
         <DialogTitle>협력사 주문 수정·삭제</DialogTitle>
         <DialogDescription>이 서비스의 신청 정보를 수정합니다. 삭제한 신청은 목록과 본사 처리 대상에서 제외되며 이력은 보존됩니다. Market의 주문 정보는 변경되지 않습니다.</DialogDescription>

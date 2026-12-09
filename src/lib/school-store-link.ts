@@ -1,4 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+export { parseSchoolStoreEmails } from "./email-list.ts";
 
 export type SchoolStoreLinkConfig = {
   schoolName: string;
@@ -46,12 +47,4 @@ export function readSchoolStoreLink(token: string, secret: string, now = Date.no
     if (value.purpose !== "school-store-input" || value.version !== 1 || !/^[0-9a-f-]{36}$/.test(value.id) || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now) return null;
     return { ...parseSchoolStoreLinkConfig(value), purpose: value.purpose, version: 1, id: value.id, expiresAt: value.expiresAt };
   } catch { return null; }
-}
-export function parseSchoolStoreEmails(value: unknown, quantity: number): string[] {
-  if (typeof value !== "string" || value.length > 130000) throw new Error("이메일을 입력해 주세요.");
-  const emails = value.split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (emails.some((email) => email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error("이메일 주소를 확인해 주세요.");
-  if (new Set(emails).size !== emails.length) throw new Error("같은 이메일을 중복 입력하셨습니다.");
-  if (emails.length !== quantity) throw new Error(`구매 수량에 맞게 이메일 ${quantity}개를 입력해 주세요.`);
-  return emails;
 }

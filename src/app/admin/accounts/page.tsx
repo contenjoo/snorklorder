@@ -3,6 +3,8 @@
 import { defaultAcademicTermNote, readAcademicTermNote, writeAcademicTermNote } from "@/lib/academic-term-note";
 import { AccountHistoryLookup } from "@/components/admin/account-history-lookup";
 import { AccountHistoryNotice } from "@/components/account-history-notice";
+import { useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
+import { parseEmailList, isValidEmail } from "@/lib/email-list";
 import type { AccountHistory } from "@/lib/account-history";
 import { Suspense, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -140,17 +142,6 @@ const STATUSES = [
   { value: "paid", label: "결제 완료", color: STATUS_CHIP.paid },
 ];
 
-// 묶음 제목의 "N emails" 는 서버(parseEmailList)와 같은 규칙으로 세어야 미리보기 제목이 실제와 일치한다.
-// security.ts 는 next/server 를 import 하므로 클라이언트에서 쓸 수 없어 동일 규칙만 여기서 반복한다.
-function countEmails(raw: string): number {
-  return new Set(
-    raw
-      .split(/[,;\n]+/)
-      .map((e) => e.trim().toLowerCase())
-      .filter((e) => e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)),
-  ).size;
-}
-
 function needsInvoiceRetry(request: AccountRequest): boolean {
   return getAccountEmailDeliveryState(request) === "invoice_retry" && Boolean(request.invoiceEmailLastError);
 }
@@ -178,6 +169,7 @@ function isMarketVoidFenced(request: AccountRequest): boolean {
 }
 
 function AccountsPageContent() {
+  const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
   // 대시보드/커맨드 팔레트 연동: ?filter=상태 로 초기 필터, ?focus=id 로 해당 행 스크롤+강조,
   // ?new=1 로 새 요청 다이얼로그 자동 오픈
   const searchParams = useSearchParams();
@@ -416,8 +408,16 @@ function AccountsPageContent() {
     const extensionError = extensionRequestError({ type: fType, accountType: fAccType,
       applicantType: fApplicant, quantity: fBulk ? 1 : fQty, extensionDate: fExtDate });
     if (extensionError) { setFormError(extensionError); return; }
-    if (!fBulk && (!fSchool.trim() || countEmails(fEmails) === 0)) {
+    const entries = !editing && fBulk ? parseBulk(fBulkText) : null;
+    const emails = entries ? entries.map((entry) => entry.email) : parseEmailList(fEmails);
+    if (entries && !entries.length) {
+      setFormError("유효한 이메일이 없습니다"); return;
+    }
+    if (!entries && (!fSchool.trim() || !emails.length)) {
       setFormError("학교명 또는 이름과 유효한 이메일을 입력해 주세요."); return;
+    }
+    if (!entries && fEmails !== editing?.emails && fEmails.split(/[,;\n]+/).some((raw) => raw.trim() && !isValidEmail(raw.trim()))) {
+      setFormError("형식이 올바르지 않은 이메일을 수정해 주세요."); return;
     }
     if (termNote !== null && !termNote.trim()) {
       setFormError("Jon에게 전달할 학기 조정 사유를 입력해 주세요."); return;
@@ -428,13 +428,14 @@ function AccountsPageContent() {
     }
     setSaving(true);
     try {
+    const previousEmails = new Set(parseEmailList(editing?.emails ?? ""));
+    const targetsChanged = !editing || emails.length !== previousEmails.size || emails.some((email) => !previousEmails.has(email));
+    if (targetsChanged && !(await confirmEmails(emails, {
+      actionLabel: "확인하고 저장하기",
+      completionNotice: fType === "upgrade" ? undefined : "",
+    }))) return;
     // 일괄 생성 (개인 모드 + 신규 생성일 때만)
-    if (!editing && fBulk) {
-      const entries = parseBulk(fBulkText);
-      if (entries.length === 0) {
-        setFormError("유효한 이메일이 없습니다");
-        return;
-      }
+    if (entries) {
       let ok = 0, fail = 0;
       for (const e of entries) {
         const data = {
@@ -1130,6 +1131,7 @@ function AccountsPageContent() {
                 + 새 요청
               </DialogTrigger>
             <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+              {confirmationDialog}
               <DialogHeader>
                 <DialogTitle>{editing ? "요청 수정" : fType === "extension" && fAccType === "school" ? "학교 단체 연장 신청" : "새 요청"}</DialogTitle>
               </DialogHeader>
@@ -2104,7 +2106,7 @@ function AccountsPageContent() {
           (request) => getAccountEmailDeliveryState(request) !== "ready",
         );
         const mixedDeliveryState = hasPreviouslySent && !invoiceRetryOnly && !deliveryUnknown && !legacyDeliveryComplete;
-        const totalEmails = selectedRequests.reduce((s, r) => s + countEmails(r.emails), 0);
+        const totalEmails = selectedRequests.reduce((s, r) => s + parseEmailList(r.emails).length, 0);
         // 제목/본문/CC 판정은 전부 SSOT(buildBatchEmail) — 서버 발송과 같은 함수라 미리보기가 실제와 일치한다.
         // 실제 발송에서 confirmLine 자리에 들어갈 confirm 링크만 미리보기용 안내 문구로 대체한다.
         const items: BatchEmailItem[] = selectedRequests.map((r) => {

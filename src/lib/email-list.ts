@@ -17,3 +17,13 @@ export function parseEmailList(raw: string): string[] {
     ),
   ];
 }
+
+/** 학교장터 접수는 구매 수량과 일치하는 고유 주소만 받는다. */
+export function parseSchoolStoreEmails(value: unknown, quantity: number): string[] {
+  if (typeof value !== "string" || value.length > 130000) throw new Error("이메일을 입력해 주세요.");
+  const emails = value.split(/[,;\s]+/).map((email) => email.trim().toLowerCase()).filter(Boolean);
+  if (emails.some((email) => email.length > 254 || !isValidEmail(email))) throw new Error("이메일 주소를 확인해 주세요.");
+  if (new Set(emails).size !== emails.length) throw new Error("같은 이메일을 중복 입력하셨습니다.");
+  if (emails.length !== quantity) throw new Error(`구매 수량에 맞게 이메일 ${quantity}개를 입력해 주세요.`);
+  return emails;
+}

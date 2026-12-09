@@ -622,6 +622,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
                       if (d && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)) setReqDomain(d);
                     }
                   }} className={inputCls} />
+                <p className="text-xs text-gray-500">학교 코드를 받을 주소입니다. 이 주소를 학교 대표 Snorkl 계정으로도 사용할 예정이라면 Google로 로그인할 때 사용하는 이메일을 입력해 주세요.</p>
               </div>
               {error && <p role="alert" aria-live="polite" className="text-sm text-red-600 font-medium bg-red-50 p-3 rounded-xl">{error}</p>}
               <Button type="submit" disabled={loading} className="w-full h-12 bg-blue-600 hover:bg-blue-700 text-base font-bold rounded-xl">

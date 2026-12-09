@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
 import { PageHeader, StatDivider, StatusChip, StatusDot, EmptyState } from "@/components/admin/ui";
 
 interface SchoolRequest {
@@ -27,6 +28,7 @@ export default function RequestsPage() {
   const [processing, setProcessing] = useState<number | null>(null);
   const [billingProcessing, setBillingProcessing] = useState<number | null>(null);
   const [message, setMessage] = useState("");
+  const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
 
   async function load() {
     const res = await fetch("/api/school-requests");
@@ -67,14 +69,16 @@ export default function RequestsPage() {
     }
   }
 
-  async function createBillingRequest(id: number) {
-    setBillingProcessing(id);
+  async function createBillingRequest(request: SchoolRequest) {
+    if (billingProcessing !== null) return;
+    setBillingProcessing(request.id);
     setMessage("");
     try {
+      if (!(await confirmEmails([request.contactEmail], { actionLabel: "계정·청구 요청 생성", cancelLabel: "돌아가기" }))) return;
       const res = await fetch("/api/school-requests/account-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id: request.id }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -97,6 +101,7 @@ export default function RequestsPage() {
 
   return (
     <div className="space-y-4 pb-20 md:pb-0">
+      {confirmationDialog}
       {/* Header */}
       <PageHeader title="학교 등록 요청">
         <span><strong className="text-slate-900 text-sm">{requests.length}</strong> 건</span>
@@ -223,8 +228,8 @@ export default function RequestsPage() {
                         size="sm"
                         variant="outline"
                         className="h-8 w-full whitespace-nowrap border-blue-200 text-xs text-blue-700 hover:bg-blue-50 lg:w-auto"
-                        onClick={() => createBillingRequest(r.id)}
-                        disabled={billingProcessing === r.id}
+                        onClick={() => createBillingRequest(r)}
+                        disabled={billingProcessing !== null}
                       >
                         {billingProcessing === r.id ? "생성 중..." : "학교 계정·청구 요청 생성"}
                       </Button>

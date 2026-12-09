@@ -6,12 +6,21 @@ import {
 
 export const UPGRADE_EMAIL_NOTICE = "프리미엄 업그레이드가 완료되면 신청한 이메일로 안내 메일을 보내드립니다. 받은편지함과 스팸함을 확인해 주세요.";
 
-interface ConfirmationRequest {
+interface ConfirmationOptions {
+  actionLabel?: string;
+  cancelLabel?: string;
+  completionNotice?: string;
+}
+
+interface ConfirmationRequest extends ConfirmationOptions {
   emails: string[];
   resolve: (confirmed: boolean) => void;
 }
 
-function RegistrationEmailDialog({ emails, onDecision }: {
+function RegistrationEmailDialog({
+  emails, actionLabel = "확인하고 등록하기", cancelLabel = "이메일 수정",
+  completionNotice = UPGRADE_EMAIL_NOTICE, onDecision,
+}: ConfirmationOptions & {
   emails: string[];
   onDecision: (confirmed: boolean) => void;
 }) {
@@ -41,12 +50,12 @@ function RegistrationEmailDialog({ emails, onDecision }: {
             className="mt-0.5 size-4 shrink-0 accent-blue-600" />
           {emails.length === 1
             ? "이 이메일로 Snorkl에 Google 로그인이 가능한 것을 확인했습니다."
-            : "목록의 모든 이메일로 각 선생님이 Snorkl에 Google 로그인을 할 수 있음을 확인했습니다."}
+            : "목록의 모든 이메일로 Snorkl에 Google 로그인이 가능한 것을 확인했습니다."}
         </label>
-        <p className="text-sm text-slate-600">{UPGRADE_EMAIL_NOTICE}</p>
+        {completionNotice && <p className="text-sm text-slate-600">{completionNotice}</p>}
         <DialogFooter>
-          <DialogClose render={<Button type="button" variant="outline" />}>이메일 수정</DialogClose>
-          <Button type="button" disabled={!checked} onClick={() => onDecision(true)}>확인하고 등록하기</Button>
+          <DialogClose render={<Button type="button" variant="outline" />}>{cancelLabel}</DialogClose>
+          <Button type="button" disabled={!checked} onClick={() => onDecision(true)}>{actionLabel}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -56,9 +65,9 @@ function RegistrationEmailDialog({ emails, onDecision }: {
 export function useRegistrationEmailConfirmation() {
   const [request, setRequest] = useState<ConfirmationRequest | null>(null);
 
-  const confirmEmails = useCallback((emails: string[]) => {
+  const confirmEmails = useCallback((emails: string[], options: ConfirmationOptions = {}) => {
     return new Promise<boolean>((resolve) => {
-      setRequest({ emails: [...new Set(emails.map((email) => email.trim().toLowerCase()))], resolve });
+      setRequest({ ...options, emails: [...new Set(emails.map((email) => email.trim().toLowerCase()))], resolve });
     });
   }, []);
 
@@ -69,6 +78,6 @@ export function useRegistrationEmailConfirmation() {
 
   return {
     confirmEmails,
-    confirmationDialog: request && <RegistrationEmailDialog emails={request.emails} onDecision={finish} />,
+    confirmationDialog: request && <RegistrationEmailDialog {...request} onDecision={finish} />,
   };
 }

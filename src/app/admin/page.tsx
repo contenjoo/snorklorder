@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
 import { TEAM_COLORS } from "@/lib/teams";
 import { daysSince, dDayInfo } from "@/lib/ui-format";
 
@@ -237,6 +238,7 @@ function ageText(days: number): string {
 }
 
 export default function AdminDashboard() {
+  const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -407,14 +409,18 @@ export default function AdminDashboard() {
     if (ids.length === 0) return;
     let reason: string | undefined;
     if (action === "reject") { const r = prompt(`거절 사유 (선택) — ${ids.length}명`); reason = r || undefined; }
-    const paymentRequiredIds = action === "approve"
-      ? (data?.approvalQueue ?? [])
-          .filter((t) => ids.includes(t.id) && paymentRequiredSchools.has(t.schoolId) && !t.schoolBillingAccountRequestId)
-          .map((t) => t.id)
+    const paidTeachers = action === "approve"
+      ? approvalQueue.filter((t) => ids.includes(t.id) && paymentRequiredSchools.has(t.schoolId) && !t.schoolBillingAccountRequestId)
       : [];
+    const paymentRequiredIds = paidTeachers.map((t) => t.id);
     if (paymentRequiredIds.length > 0) {
-      const schoolNames = [...new Set((data?.approvalQueue ?? []).filter((t) => paymentRequiredIds.includes(t.id)).map((t) => t.schoolName))];
-      if (!confirm(`결제 필요(신규 학교): ${schoolNames.join(", ")}\n\n학교 계정 청구 요청(작성 중)을 만들고, 이 교사 ${paymentRequiredIds.length}명은 그 요청으로 Jon에게 갑니다.\nJon 메일에 'New school' 안내가 붙고 통합 청구에 편입됩니다. 진행할까요?`)) return;
+      const schoolNames = [...new Set(paidTeachers.map((t) => t.schoolName))].join(", ");
+      const confirmed = await confirmEmails(paidTeachers.map((t) => t.email), {
+        actionLabel: "승인하고 청구 요청 만들기",
+        cancelLabel: "돌아가기",
+        completionNotice: `${schoolNames}의 학교 계정 청구 초안을 만듭니다. 교사 ${paidTeachers.length}명의 계정은 이 요청으로 Jon에게 전달되며, 신규 학교 안내와 함께 통합 청구에 포함됩니다.`,
+      });
+      if (!confirmed) return;
     }
     setApproving(true);
     setMessage("");
@@ -538,6 +544,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-4 pb-20 md:pb-0">
+      {confirmationDialog}
       {/* ── KPI 스트립 (클릭 = 해당 화면 드릴다운) ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <Link href="/admin/accounts?filter=draft" className={`block bg-white rounded-xl border p-3.5 transition-shadow hover:shadow-md hover:ring-1 hover:ring-slate-200 ${myTurnCount > 0 ? "border-red-300 shadow-[inset_3px_0_0_#dc2626]" : ""}`}>
