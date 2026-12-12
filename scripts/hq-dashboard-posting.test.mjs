@@ -32,7 +32,7 @@ test("Jon dashboard shows posted work and completes it with the same side effect
   assert.match(confirmRoute, /after\(\(\) => notifyTeacherUpgrades\(normalizedConfirmedIds, confirmedAt\)\)/);
 });
 
-test("Jon gets at most one short nudge a day, only when something new was posted", () => {
+test("Jon's daily nudge runs after verification maintenance for new or stale work", () => {
   const nudge = read("../src/lib/hq-daily-nudge.ts");
   const maintenance = read("../src/app/api/cron/verification-maintenance/route.ts");
   const vercel = JSON.parse(read("../vercel.json"));
@@ -48,6 +48,9 @@ test("Jon gets at most one short nudge a day, only when something new was posted
   assert.match(nudge, /sendHqDailyNudge/);
   assert.match(read("../src/app/api/cron/hq-daily-nudge/route.ts"), /authorizeCron/);
   const email = read("../src/lib/email.ts");
-  assert.match(email, /\{ kind: "hq_daily_nudge" \}/);
+  assert.match(email, /kind: "hq_daily_nudge"/);
+  assert.match(email, /timeZone: "Asia\/Seoul"/);
+  assert.match(email, /target: emailLogs\.dispatchKey/);
+  assert.match(read("../drizzle/0030_hq_daily_nudge_claim.sql"), /UNIQUE INDEX IF NOT EXISTS "email_logs_dispatch_key_unique_idx"/);
   assert.match(email, /\/partner/);
 });

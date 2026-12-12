@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import type { SendMailOptions, Transporter } from "nodemailer";
+import { eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { emailLogs } from "@/db/schema";
 // 본사 수신자: Jon 이 업그레이드 처리 담당이라 항상 To,
@@ -615,9 +616,13 @@ export async function sendStaleSentReminder(items: { email: string; name: string
   }
 }
 
+export const hqNudgeDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
 /**
- * Jon 하루 1통 알림. 건별 처리 메일 대신 본사 화면(/partner)에 올리고, 새 건이 생긴 날만 이 한 통을 보낸다.
- * 같은 이메일의 이전 기록이 있으면 처리 전 확인할 사항을 함께 보낸다.
+ * Jon 하루 1통 알림. 새로 게시됐거나 오래 밀린 요청을 알린다.
+ * 같은 계정의 기존 기록이 있는 경우 해당 주소와 확인 사항을 함께 보낸다.
  */
 export async function sendHqDailyNudge(counts: {
   newTeachers: number;
@@ -625,9 +630,9 @@ export async function sendHqDailyNudge(counts: {
   openTeachers: number;
   openAccounts: number;
   staleItems: number; // 2일 넘게 처리 안 된 건
-}, historyLines: string[] = []): Promise<EmailResult> {
+}, dispatch: { cutoff: Date; historyLines: string[] }): Promise<EmailResult & { reason?: string }> {
   const t = getTransporter();
-  if (!t) return { success: false, skipped: true };
+  if (!t) return { success: false, skipped: true, reason: "Gmail not configured" };
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const newParts = [
     counts.newTeachers > 0 ? plural(counts.newTeachers, "teacher upgrade") : null,
@@ -639,7 +644,9 @@ export async function sendHqDailyNudge(counts: {
     ? `[Snorkl] New on your dashboard — ${newParts}`
     : `[Snorkl] Waiting on your dashboard — ${staleLine}`;
   const url = `${BASE_URL}/partner`;
-  return sendAndLog(t, {
+  const { cutoff, historyLines } = dispatch;
+  const day = hqNudgeDate.format(cutoff);
+  const mail: SendMailOptions = {
     from: ADMIN_EMAIL,
     to: HQ_EMAIL,
     subject,
@@ -670,5 +677,38 @@ export async function sendHqDailyNudge(counts: {
         <p style="margin:20px 0 0;color:#6b7280;font-size:12px">Teachers: Action Needed tab → Mark as Upgraded.<br>Account requests: Billing tab → Mark as done.</p>
         <p style="margin:16px 0 0">Thank you,<br>Banghyun</p>
       </div>`,
-  }, { kind: "hq_daily_nudge" });
+  };
+
+  // SMTP 전에 발송권을 확보한다. 로그 시각에는 다음 집계에 쓸 기준 시각을 남긴다.
+  const [claim] = await db.insert(emailLogs).values({
+    toEmail: HQ_EMAIL,
+    subject,
+    kind: "hq_daily_nudge",
+    status: "sending",
+    dispatchKey: `hq_daily_nudge:${day}`,
+    createdAt: cutoff,
+  }).onConflictDoNothing({
+    target: emailLogs.dispatchKey,
+    where: isNotNull(emailLogs.dispatchKey),
+  }).returning({ id: emailLogs.id });
+  if (!claim) return { success: false, skipped: true, reason: "already attempted today" };
+
+  // 집계나 DB 처리 중 자정이 지나면 전날 키로 오늘 메일을 보내지 않는다.
+  if (hqNudgeDate.format(new Date()) !== day) {
+    await db.update(emailLogs).set({ status: "skipped" }).where(eq(emailLogs.id, claim.id));
+    return { success: false, skipped: true, reason: "date changed before dispatch" };
+  }
+
+  // 타임아웃이어도 SMTP 서버가 메일을 받았을 수 있으므로 같은 날 재시도하지 않는다.
+  let error: string | null = null;
+  try {
+    await t.sendMail(mail);
+  } catch (err) {
+    error = String(err);
+  }
+  await db.update(emailLogs).set({
+    status: error === null ? "success" : "failed",
+    errorMessage: error?.slice(0, 1000),
+  }).where(eq(emailLogs.id, claim.id));
+  return error === null ? { success: true } : { success: false, error };
 }
