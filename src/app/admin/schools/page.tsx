@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { Suspense, useState, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { Check, ChevronDown, Clipboard, Link2, Pencil, Search, Send, Users } from "lucide-react";
+import { PageHeader, Spinner, StatDivider } from "@/components/admin/ui";
 import { useSchoolData } from "@/lib/use-data";
 import { compactSchoolName } from "@/lib/school-search";
 import { schoolLevel, levelBadgeCls } from "@/lib/school-level";
@@ -66,8 +69,16 @@ const statusColor = STATUS_TEXT;
 const statusDot = STATUS_DOT;
 
 export default function SchoolsPage() {
+  return <Suspense fallback={<Spinner />}><SchoolsContent /></Suspense>;
+}
+
+function SchoolsContent() {
+  const searchParams = useSearchParams();
   const { schools, refresh: load } = useSchoolData();
-  const [expandedSchool, setExpandedSchool] = useState<number | null>(null);
+  const [expandedSchool, setExpandedSchool] = useState<number | null>(() => {
+    const id = Number.parseInt(searchParams.get("focus") ?? "", 10);
+    return Number.isNaN(id) ? null : id;
+  });
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState("");
   const [selectedRegion, setSelectedRegion] = useState("");
@@ -116,14 +127,6 @@ export default function SchoolsPage() {
   const [fteam, setFteam] = useState("");
   const [ferror, setFerror] = useState("");
   const [translating, setTranslating] = useState(false);
-
-  // Command palette can deep-link here with ?focus=<schoolId> to auto-expand a school.
-  useEffect(() => {
-    const focus = new URLSearchParams(window.location.search).get("focus");
-    if (!focus) return;
-    const id = parseInt(focus, 10);
-    if (!Number.isNaN(id)) setExpandedSchool(id);
-  }, []);
 
   // Computed data
   const { teamGroups, regionGroups, regionCounts, totalTeachers, confirmedCount, pendingCount } = useMemo(() => {
@@ -344,96 +347,79 @@ export default function SchoolsPage() {
 
     return (
       <div key={school.id}>
-        <div
-          className={`flex flex-wrap items-center gap-2 px-3 sm:px-4 py-2.5 cursor-pointer transition-colors group ${isOpen ? "bg-blue-50/60" : "hover:bg-slate-50"}`}
-          onClick={() => setExpandedSchool(isOpen ? null : school.id)}
-        >
-          {/* Status indicator */}
-          <div className={`w-2 h-2 rounded-full shrink-0 ${pend > 0 ? "bg-amber-400" : school.teachers.length > 0 ? "bg-emerald-400" : "bg-slate-200"}`} />
+        <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:px-4 ${isOpen ? "bg-blue-50/60" : "hover:bg-slate-50"}`}>
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            onClick={() => setExpandedSchool(isOpen ? null : school.id)}
+            className="flex min-h-11 min-w-0 flex-1 basis-60 items-center gap-2 rounded-lg text-left"
+          >
+            <ChevronDown aria-hidden className={`size-4 shrink-0 text-slate-500 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{school.name}</span>
+                {(() => { const lv = schoolLevel(school.name, school.nameEn); return lv ? (
+                  <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${levelBadgeCls[lv]}`}>{lv}</span>
+                ) : null; })()}
+                {isGroupPurchase(school) && <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700" title={school.team || undefined}>공동구매 · {school.team}</span>}
+              </span>
+              {school.nameEn && <span className="mt-0.5 block truncate text-xs text-slate-500" title={school.nameEn}>{school.nameEn}</span>}
+            </span>
+            {pend > 0 && <span className="rounded bg-amber-50 px-1.5 py-1 text-xs font-medium text-amber-800">{pend}명 대기</span>}
+            <span className="text-right text-xs font-semibold tabular-nums text-slate-600">
+              {school.teachers.length}명
+              {school.teachers.length > 0 && (
+                <span className="mt-1 hidden h-1 w-10 overflow-hidden rounded-full bg-slate-100 xl:block">
+                  <span className="block h-full rounded-full bg-teal-500" style={{ width: `${(conf / school.teachers.length) * 100}%` }} />
+                </span>
+              )}
+            </span>
+          </button>
 
-          {/* School name — 좁은 컬럼에서 영문명이 줄바꿈되지 않게 truncate */}
-          <div className="flex-1 min-w-0 basis-40">
-            <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-medium text-slate-900 break-words min-w-0">{school.name}</span>
-            {(() => { const lv = schoolLevel(school.name, school.nameEn); return lv ? (
-              <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ${levelBadgeCls[lv]}`}>{lv}</span>
-            ) : null; })()}
-            {isGroupPurchase(school) && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-50 text-blue-700" title={school.team || undefined}>공동구매 · {school.team}</span>}
-            </div>
-            {school.nameEn && <span className="text-xs text-slate-400 block truncate mt-0.5" title={school.nameEn}>{school.nameEn}</span>}
-          </div>
-
-          {/* Teacher count + status */}
-          <div className="flex items-center gap-2 shrink-0">
-            {pend > 0 && <span className="text-[10px] font-medium text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">{pend}대기</span>}
-            <span className="text-xs font-semibold text-slate-600 tabular-nums w-8 text-right">{school.teachers.length}명</span>
-            {school.teachers.length > 0 && (
-              <div className="hidden xl:block w-12 h-1 rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${(conf / school.teachers.length) * 100}%` }} />
-              </div>
-            )}
-          </div>
-
-          {/* Actions (visible on hover) */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1 text-slate-600 [&_button]:grid [&_button]:size-9 [&_button]:place-items-center [&_button]:rounded-lg [&_svg]:size-4">
             <Link href={`/admin/accounts?renewSchool=${school.id}`}
-              onClick={(e) => e.stopPropagation()}
-              className="rounded-md border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500"
+              className="inline-flex min-h-9 items-center rounded-lg border border-blue-200 px-2 text-xs font-medium text-blue-700 hover:bg-blue-50"
               aria-label={`${school.name} 학교 단체 연장 신청`}>
               단체 연장
             </Link>
-            <button onClick={(e) => { e.stopPropagation(); openEditDialog(school); }}
-              className="p-1 rounded text-slate-300 hover:text-blue-600 hover:bg-blue-50" title="수정">
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
+            <button onClick={() => openEditDialog(school)} className="hover:bg-blue-50 hover:text-blue-700" title="수정" aria-label={`${school.name} 수정`}>
+              <Pencil aria-hidden />
             </button>
-            <button onClick={(e) => { e.stopPropagation(); toggleAdminPanel(school.id); }}
-              className={`p-1 rounded hover:bg-indigo-50 ${adminPanelSchoolId === school.id ? "text-indigo-600 bg-indigo-50" : "text-slate-300 hover:text-indigo-600"}`} title="관리자 관리">
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>
+            <button onClick={() => toggleAdminPanel(school.id)} aria-expanded={adminPanelSchoolId === school.id}
+              className="hover:bg-blue-50 aria-expanded:bg-blue-50 aria-expanded:text-blue-700" title="관리자 관리" aria-label={`${school.name} 관리자 관리`}>
+              <Users aria-hidden />
             </button>
-            <button onClick={(e) => { e.stopPropagation(); copyEmails([schoolJoinUrl(school.code)], `link-${school.id}`); }}
-              className="p-1 rounded text-slate-300 hover:text-blue-600 hover:bg-blue-50" title={`등록 링크 복사: ${schoolJoinUrl(school.code)}`}>
-              {copied === `link-${school.id}` ? (
-                <svg className="w-3.5 h-3.5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.5 12.75l6 6 9-13.5" /></svg>
-              ) : (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" /></svg>
-              )}
+            <button onClick={() => copyEmails([schoolJoinUrl(school.code)], `link-${school.id}`)}
+              className="hover:bg-blue-50 hover:text-blue-700" title={`등록 링크 복사: ${schoolJoinUrl(school.code)}`} aria-label={`${school.name} 등록 링크 복사`}>
+              {copied === `link-${school.id}` ? <Check aria-hidden className="text-teal-700" /> : <Link2 aria-hidden />}
             </button>
-            <button onClick={(e) => { e.stopPropagation(); copyEmails(school.teachers.map(t => t.email), `s-${school.id}`); }}
-              className="p-1 rounded text-slate-300 hover:text-blue-600 hover:bg-blue-50" title="이메일 복사">
-              {copied === `s-${school.id}` ? (
-                <svg className="w-3.5 h-3.5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.5 12.75l6 6 9-13.5" /></svg>
-              ) : (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" /></svg>
-              )}
+            <button onClick={() => copyEmails(school.teachers.map(t => t.email), `s-${school.id}`)}
+              className="hover:bg-blue-50 hover:text-blue-700" title="이메일 복사" aria-label={`${school.name} 이메일 복사`}>
+              {copied === `s-${school.id}` ? <Check aria-hidden className="text-teal-700" /> : <Clipboard aria-hidden />}
             </button>
             {pendingIds(school.teachers).length > 0 && (
-              <button onClick={(e) => { e.stopPropagation(); confirmSend(`${school.name}`, pendingIds(school.teachers)); }}
-                disabled={sending}
-                className="p-1 rounded text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 disabled:opacity-40" title={`${school.name} 대기 ${pendingIds(school.teachers).length}명 Jon 발송`}>
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 12L3.269 3.125A59.769 59.769 0 0121.485 12 59.768 59.768 0 013.27 20.875L5.999 12zm0 0h7.5" /></svg>
+              <button onClick={() => confirmSend(school.name, pendingIds(school.teachers))}
+                disabled={sending} className="text-teal-700 hover:bg-teal-50 disabled:opacity-40" title={`${school.name} 대기 ${pendingIds(school.teachers).length}명 Jon 발송`}>
+                <Send aria-hidden />
               </button>
             )}
           </div>
-
-          <svg className={`w-4 h-4 text-slate-300 transition-transform shrink-0 ${isOpen ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
         </div>
 
         {/* Teacher details */}
         {isOpen && (
           <div className="bg-slate-50 border-t border-b border-slate-100">
             {school.teachers.length === 0 ? (
-              <p className="text-center text-slate-400 text-xs py-4">등록된 교사 없음</p>
+              <p className="text-center text-slate-500 text-xs py-4">등록된 교사 없음</p>
             ) : (
               <div className="divide-y divide-slate-100">
                 {school.teachers.map(t => (
-                  <label key={t.id} className={`flex items-center gap-2 px-3 sm:px-4 pl-6 sm:pl-8 py-1.5 text-xs cursor-pointer transition-colors ${selected.has(t.id) ? "bg-blue-50" : "hover:bg-white"}`}>
-                    <input type="checkbox" checked={selected.has(t.id)} onChange={() => toggleTeacher(t.id)} className="rounded w-3 h-3" />
+                  <label key={t.id} className={`flex items-center gap-2 px-3 sm:px-4 pl-6 sm:pl-8 min-h-10 py-2 text-xs cursor-pointer transition-colors ${selected.has(t.id) ? "bg-blue-50" : "hover:bg-white"}`}>
+                    <input type="checkbox" checked={selected.has(t.id)} onChange={() => toggleTeacher(t.id)} className="rounded size-4 accent-blue-600" />
                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot[t.status] || "bg-slate-300"}`} />
                     <span className="text-slate-700 w-14 truncate">{t.name}</span>
-                    <span className="text-slate-400 font-mono truncate flex-1">{t.email}</span>
-                    <span className={`font-medium ${statusColor[t.status] || "text-slate-400"}`}>{statusLabel[t.status] || t.status}</span>
+                    <span className="text-slate-600 min-w-0 flex-1 [overflow-wrap:anywhere]">{t.email}</span>
+                    <span className={`font-medium ${statusColor[t.status] || "text-slate-500"}`}>{statusLabel[t.status] || t.status}</span>
                   </label>
                 ))}
               </div>
@@ -450,16 +436,16 @@ export default function SchoolsPage() {
             </div>
 
             {adminLoading ? (
-              <p className="text-xs text-slate-400 py-1">불러오는 중...</p>
+              <p className="text-xs text-slate-500 py-1">불러오는 중...</p>
             ) : adminList.length === 0 ? (
-              <p className="text-xs text-slate-400 py-1">등록된 관리자 없음</p>
+              <p className="text-xs text-slate-500 py-1">등록된 관리자 없음</p>
             ) : (
               <div className="space-y-1">
                 {adminList.map(a => (
                   <div key={a.id} className="flex items-center gap-2 bg-white rounded px-2 py-1 border border-indigo-50">
                     <span className="text-xs font-mono text-slate-700 truncate flex-1">{a.email}</span>
                     <button onClick={() => removeAdmin(a.id, school.id)} disabled={adminBusy}
-                      className="text-[10px] text-red-500 hover:text-red-700 hover:bg-red-50 px-1.5 py-0.5 rounded disabled:opacity-40" title="삭제">
+                      className="text-[11px] text-red-500 hover:text-red-700 hover:bg-red-50 px-1.5 py-0.5 rounded disabled:opacity-40" title="삭제">
                       삭제
                     </button>
                   </div>
@@ -490,50 +476,41 @@ export default function SchoolsPage() {
   }
 
   return (
-    <div className="space-y-4 pb-20 md:pb-0">
-      {/* Compact header bar */}
-      <div className="space-y-2">
-        {/* Row 1: Title + stats */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-          <h1 className="text-lg font-bold text-slate-900 whitespace-nowrap">학교 관리</h1>
-
-          {/* Mini stats */}
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span><strong className="text-slate-900 text-sm">{schools.length}</strong> 학교</span>
-            <span className="text-slate-200">|</span>
-            <span><strong className="text-slate-900 text-sm">{totalTeachers}</strong> 교사</span>
-            <span className="text-slate-200">|</span>
-            <span className="text-emerald-600 font-medium">{rate}% 확정</span>
-            {pendingCount > 0 && (
-              <>
-                <span className="text-slate-200">|</span>
-                <span className="text-amber-600 font-medium">{pendingCount} 대기</span>
-              </>
-            )}
-          </div>
-        </div>
+    <div className="space-y-4">
+      <div className="space-y-4">
+        <PageHeader title="학교 관리">
+          <span><strong>{schools.length}</strong>개교</span>
+          <StatDivider />
+          <span>교사 <strong>{totalTeachers}</strong>명</span>
+          <StatDivider />
+          <span className="font-medium text-teal-700">{rate}% 확정</span>
+          {pendingCount > 0 && (
+            <>
+              <StatDivider />
+              <span className="font-medium text-amber-700">{pendingCount}명 대기</span>
+            </>
+          )}
+        </PageHeader>
 
         {/* Row 2: Search + filter + add */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Search */}
-          <div className="relative w-full sm:w-80">
-            <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
-            <Input aria-label="학교·교사·지역·팀 검색" placeholder="학교, 교사, 지역, 팀 검색" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 pr-14 h-10 w-full text-sm" />
+          <div className="relative min-w-0 flex-1 basis-56">
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
+            <Input aria-label="학교·교사·지역·팀 검색" placeholder="학교, 교사, 지역, 팀 검색" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 pr-14 h-10 w-full bg-white text-sm" />
             {search && <button type="button" onClick={() => setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-500 px-1 py-2" aria-label="검색어 지우기">지우기</button>}
           </div>
 
           {/* Section filter */}
-          <div className="flex items-center bg-slate-100 rounded-lg p-0.5 shrink-0">
+          <div className="flex max-w-full items-center rounded-xl border bg-white p-0.5 max-sm:w-full">
             {([["regions", "지역별 전체"], ["teams", "공동구매팀"], ["individual", "개별 학교"]] as const).map(([val, label]) => (
               <button key={val} onClick={() => setShowSection(val)}
                 aria-pressed={showSection === val}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${showSection === val ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+                className={`min-h-9 flex-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${showSection === val ? "bg-ink text-white" : "text-slate-600 hover:bg-blue-50"}`}>
                 {label}
               </button>
             ))}
           </div>
-
-          <div className="flex-1" />
 
           {/* 전체 대기 → Jon 발송 */}
           {(() => {
@@ -541,7 +518,7 @@ export default function SchoolsPage() {
             if (allPending.length === 0) return null;
             return (
               <Button size="sm" variant="outline" disabled={sending} onClick={() => confirmSend("전체 대기", allPending)}
-                className="h-8 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50">
+                className="h-10 text-xs border-teal-200 bg-white text-teal-800 hover:bg-teal-50">
                 <svg className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 12L3.269 3.125A59.769 59.769 0 0121.485 12 59.768 59.768 0 013.27 20.875L5.999 12zm0 0h7.5" /></svg>
                 전체 Jon 발송 ({allPending.length})
               </Button>
@@ -551,12 +528,12 @@ export default function SchoolsPage() {
           {/* Add school */}
           <Dialog open={open} onOpenChange={(v) => { if (!v) closeDialog(); else setOpen(true); }}>
             <DialogTrigger render={
-              <Button size="sm" className="h-8 text-xs" onClick={openAddDialog}>
+              <Button size="sm" className="ml-auto h-10 px-3 text-sm" onClick={openAddDialog}>
                 <svg className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.5v15m7.5-7.5h-15" /></svg>
                 학교 추가
               </Button>
             } />
-          <DialogContent>
+          <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-md">
             <DialogHeader><DialogTitle>{editingSchool ? "학교 수정" : "학교 추가"}</DialogTitle></DialogHeader>
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
@@ -595,7 +572,7 @@ export default function SchoolsPage() {
                     variant="outline"
                     onClick={requestPaidDomain}
                     disabled={paidReqLoading}
-                    className="w-full mt-2 text-xs border-blue-200 text-blue-700 hover:bg-blue-50"
+                    className="w-full h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere] mt-2 text-xs border-blue-200 text-blue-700 hover:bg-blue-50"
                   >
                     {paidReqLoading ? "발송 중..." : `📧 Jon에게 @${fdomain.trim().replace(/^@/, "")} 도메인 유료 등록 요청`}
                   </Button>
@@ -630,7 +607,7 @@ export default function SchoolsPage() {
             return <button key={region} type="button" aria-pressed={selectedRegion === region}
               onClick={() => setSelectedRegion(region)}
               className={`inline-flex items-center gap-1.5 min-h-9 rounded-lg border px-3 py-1.5 text-xs transition-colors ${selectedRegion === region ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50"}`}>
-              {region || "전국"}<span className={selectedRegion === region ? "text-blue-100 tabular-nums" : "text-slate-400 tabular-nums"}>{count}</span>
+              {region || "전국"}<span className={selectedRegion === region ? "text-blue-100 tabular-nums" : "text-slate-500 tabular-nums"}>{count}</span>
             </button>;
           })}
         </div>
@@ -643,9 +620,9 @@ export default function SchoolsPage() {
 
       {/* Toast message (visible when no selection bar shown) */}
       {message && selected.size === 0 && (
-        <div className="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm shadow-lg animate-in fade-in slide-in-from-bottom-2">
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 max-w-[calc(100vw-2rem)] z-50 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm shadow-lg animate-in fade-in slide-in-from-bottom-2">
           {message}
-          <button onClick={() => setMessage("")} className="ml-3 text-slate-400 hover:text-white">×</button>
+          <button onClick={() => setMessage("")} className="ml-3 text-slate-500 hover:text-white">×</button>
         </div>
       )}
 
@@ -674,7 +651,7 @@ export default function SchoolsPage() {
             <div className="flex items-center gap-2 mb-3">
               <div className="w-1 h-5 rounded-full bg-blue-500" />
               <h2 className="text-sm font-bold text-slate-900">공동구매팀</h2>
-              <span className="text-xs text-slate-400">{teamGroups.length}팀 · {teamSchoolCount}교</span>
+              <span className="text-xs text-slate-500">{teamGroups.length}팀 · {teamSchoolCount}교</span>
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
@@ -686,29 +663,29 @@ export default function SchoolsPage() {
                 return (
                   <div key={group.name} className="bg-white rounded-xl border overflow-hidden">
                     {/* Team header - always visible */}
-                    <div className="px-3 sm:px-4 py-3 flex items-center gap-3" style={{ borderLeft: `3px solid ${color}` }}>
-                      <div className="flex-1 min-w-0">
+                    <div className="px-3 sm:px-4 py-3 flex flex-wrap items-center gap-3" style={{ borderLeft: `3px solid ${color}` }}>
+                      <div className="flex-1 min-w-0 basis-52">
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-bold text-slate-900">{group.name}</h3>
                           {allConfirmed ? (
-                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">완성</span>
+                            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">완성</span>
                           ) : (
-                            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">진행중</span>
+                            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">진행중</span>
                           )}
                         </div>
                         <div className="flex items-center gap-2 mt-1">
-                          <span className="text-xs text-slate-400">{group.schools.length}교 · {group.confirmedCount}/{group.teacherCount}명</span>
+                          <span className="text-xs text-slate-500">{group.schools.length}교 · {group.confirmedCount}/{group.teacherCount}명</span>
                           <div className="w-16 h-1 rounded-full bg-slate-100 overflow-hidden">
                             <div className="h-full rounded-full transition-all" style={{ width: `${groupRate}%`, backgroundColor: color }} />
                           </div>
-                          <span className="text-[10px] text-slate-400">{groupRate}%</span>
+                          <span className="text-[11px] text-slate-500">{groupRate}%</span>
                         </div>
                       </div>
 
                       {/* Quick actions */}
                       <div className="flex items-center gap-1">
                         <button onClick={() => copyEmails(group.schools.flatMap(s => s.teachers.map(t => t.email)), group.name)}
-                          className="text-[10px] text-slate-400 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 px-2 py-1 rounded transition-colors">
+                          className="text-[11px] text-slate-500 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 px-2 py-1 rounded transition-colors">
                           {copied === group.name ? "복사됨!" : "이메일"}
                         </button>
                         {(() => {
@@ -716,7 +693,7 @@ export default function SchoolsPage() {
                           if (ids.length === 0) return null;
                           return (
                             <button onClick={() => confirmSend(group.name, ids)} disabled={sending}
-                              className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-1 rounded transition-colors disabled:opacity-40">
+                              className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-1 rounded transition-colors disabled:opacity-40">
                               Jon {ids.length}
                             </button>
                           );
@@ -734,7 +711,7 @@ export default function SchoolsPage() {
             </div>
 
             {teamGroups.length === 0 && (
-              <p className="text-center text-slate-400 text-sm py-8">검색 결과 없음</p>
+              <p className="text-center text-slate-500 text-sm py-8">검색 결과 없음</p>
             )}
           </div>
         )}
@@ -744,7 +721,7 @@ export default function SchoolsPage() {
             <div className="flex items-center gap-2 mb-3">
               <div className="w-1 h-5 rounded-full bg-slate-400" />
               <h2 className="text-sm font-bold text-slate-900">{showSection === "individual" ? "개별 학교 · 지역별" : "지역별 전체 학교"}</h2>
-              <span className="text-xs text-slate-400">{regionGroups.length}개 지역 · {regionGroups.reduce((sum, group) => sum + group.schools.length, 0)}교</span>
+              <span className="text-xs text-slate-500">{regionGroups.length}개 지역 · {regionGroups.reduce((sum, group) => sum + group.schools.length, 0)}교</span>
             </div>
             <p className="text-xs text-slate-500 mb-3">{showSection === "regions" ? "공동구매 학교도 해당 지역에 함께 표시됩니다. 팀별 목록은 공동구매팀에서 확인하세요." : "공동구매팀에 속하지 않은 학교입니다."}</p>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
@@ -758,7 +735,7 @@ export default function SchoolsPage() {
                 </section>
               ))}
               {regionGroups.length === 0 && (
-                <p className="text-center text-slate-400 text-xs py-6">검색 결과 없음</p>
+                <p className="text-center text-slate-500 text-xs py-6">검색 결과 없음</p>
               )}
             </div>
           </div>

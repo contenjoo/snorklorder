@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useRouter } from "next/navigation";
-import { SearchIcon } from "lucide-react";
+import { ArrowUpRight, ChartColumn, Globe, Inbox, Plus, ReceiptText, School, SearchIcon, Users } from "lucide-react";
 import { compactSchoolName } from "@/lib/school-search";
 import { toChoseong, isChoseongQuery } from "@/lib/hangul";
 
@@ -26,7 +26,10 @@ async function loadDataset(): Promise<Dataset> {
   if (_cache && Date.now() - _cache.at < TTL) return _cache.data;
   if (!_inflight) {
     _inflight = fetch("/api/admin/search")
-      .then((r) => (r.ok ? r.json() : { schools: [], teachers: [], accounts: [], domains: [], requests: [] }))
+      .then((r) => {
+        if (!r.ok) throw new Error("검색 데이터를 불러오지 못했습니다.");
+        return r.json();
+      })
       .then((data: Dataset) => { _cache = { data, at: Date.now() }; return data; })
       .finally(() => { _inflight = null; });
   }
@@ -38,7 +41,7 @@ async function loadDataset(): Promise<Dataset> {
 interface Item {
   key: string;
   section: string;
-  icon: string;
+  icon: keyof typeof actionIcons;
   title: string;
   titleEn?: string | null;
   meta?: string | null;
@@ -48,17 +51,22 @@ interface Item {
 }
 
 const ACTIONS: Omit<Item, "score">[] = [
-  { key: "a-new", section: "액션", icon: "➕", title: "새 계정 요청", href: "/admin/accounts?new=1" },
-  { key: "a-acc", section: "액션", icon: "🧾", title: "계정 요청으로 이동", href: "/admin/accounts" },
-  { key: "a-sch", section: "액션", icon: "🏫", title: "학교 관리로 이동", href: "/admin/schools" },
-  { key: "a-tea", section: "액션", icon: "👩‍🏫", title: "교사 관리로 이동", href: "/admin/teachers" },
-  { key: "a-dom", section: "액션", icon: "🌐", title: "도메인 유료 등록", href: "/admin/domains" },
-  { key: "a-req", section: "액션", icon: "📥", title: "학교 등록 요청", href: "/admin/requests" },
-  { key: "a-ins", section: "액션", icon: "📊", title: "인사이트 — 학교급·과목·추이", href: "/admin/insights" },
-  { key: "a-lv-e", section: "액션", icon: "🟢", title: "초등 교사만 보기", href: "/admin/teachers?level=초" },
-  { key: "a-lv-m", section: "액션", icon: "🔵", title: "중학교 교사만 보기", href: "/admin/teachers?level=중" },
-  { key: "a-lv-h", section: "액션", icon: "🔴", title: "고등학교 교사만 보기", href: "/admin/teachers?level=고" },
+  { key: "a-new", section: "액션", icon: "add", title: "새 계정 요청", href: "/admin/accounts?new=1" },
+  { key: "a-acc", section: "액션", icon: "account", title: "계정 요청으로 이동", href: "/admin/accounts" },
+  { key: "a-sch", section: "액션", icon: "school", title: "학교 관리로 이동", href: "/admin/schools" },
+  { key: "a-tea", section: "액션", icon: "teacher", title: "교사 관리로 이동", href: "/admin/teachers" },
+  { key: "a-dom", section: "액션", icon: "domain", title: "도메인 유료 등록", href: "/admin/domains" },
+  { key: "a-req", section: "액션", icon: "request", title: "학교 등록 요청", href: "/admin/requests" },
+  { key: "a-ins", section: "액션", icon: "insights", title: "인사이트 — 학교급·과목·추이", href: "/admin/insights" },
+  { key: "a-lv-e", section: "액션", icon: "teacher", title: "초등 교사만 보기", href: "/admin/teachers?level=초" },
+  { key: "a-lv-m", section: "액션", icon: "teacher", title: "중학교 교사만 보기", href: "/admin/teachers?level=중" },
+  { key: "a-lv-h", section: "액션", icon: "teacher", title: "고등학교 교사만 보기", href: "/admin/teachers?level=고" },
 ];
+
+const actionIcons = {
+  add: Plus, account: ReceiptText, school: School, teacher: Users,
+  domain: Globe, request: Inbox, insights: ChartColumn,
+};
 
 const STATUS_KO: Record<string, string> = {
   pending: "대기", sent: "발송", upgraded: "확정", individual: "개별",
@@ -95,7 +103,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
       fieldScore(s.team, q, cho, 40),
     );
     if (sc > 0) out.push({
-      key: `s-${s.id}`, section: "학교", icon: "🏫", title: s.name, titleEn: s.nameEn,
+      key: `s-${s.id}`, section: "학교", icon: "school", title: s.name, titleEn: s.nameEn,
       meta: s.team, href: `/admin/schools?focus=${s.id}`, score: sc + 30,
     });
   }
@@ -105,7 +113,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
       fieldScore(t.subject, q, cho, 70), schoolScore(t.schoolName, 30),
     );
     if (sc > 0) out.push({
-      key: `t-${t.id}`, section: "교사", icon: "👩‍🏫", title: t.name,
+      key: `t-${t.id}`, section: "교사", icon: "teacher", title: t.name,
       meta: [t.schoolName, t.subject, STATUS_KO[t.status] || t.status].filter(Boolean).join(" · "),
       mono: t.email, href: `/admin/teachers?q=${encodeURIComponent(t.email)}`, score: sc + 20,
     });
@@ -116,7 +124,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
       fieldScore(a.emails, q, cho, 60),
     );
     if (sc > 0) out.push({
-      key: `acc-${a.id}`, section: "계정 요청", icon: "🧾", title: a.schoolName,
+      key: `acc-${a.id}`, section: "계정 요청", icon: "account", title: a.schoolName,
       meta: [a.type === "extension" ? "연장" : a.type === "email_change" ? "이메일 변경" : "업그레이드", STATUS_KO[a.status] || a.status].join(" · "),
       mono: a.emails.split(/[,;\n]+/)[0]?.trim() || null,
       href: `/admin/accounts?focus=${a.id}`, score: sc + 25,
@@ -125,7 +133,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
   for (const d of ds.domains) {
     const sc = Math.max(schoolScore(d.schoolName, 80), fieldScore(d.domain, q, cho, 80));
     if (sc > 0) out.push({
-      key: `d-${d.id}`, section: "도메인", icon: "🌐", title: d.schoolName,
+      key: `d-${d.id}`, section: "도메인", icon: "domain", title: d.schoolName,
       meta: STATUS_KO[d.status] || d.status, mono: `@${d.domain.replace(/^@/, "")}`,
       href: "/admin/domains", score: sc + 15,
     });
@@ -133,7 +141,7 @@ function searchAll(ds: Dataset, rawQuery: string): Item[] {
   for (const r of ds.requests) {
     const sc = Math.max(schoolScore(r.name, 70), fieldScore(r.contactEmail, q, cho, 60));
     if (sc > 0) out.push({
-      key: `r-${r.id}`, section: "학교 등록 요청", icon: "📥", title: r.name,
+      key: `r-${r.id}`, section: "학교 등록 요청", icon: "request", title: r.name,
       meta: STATUS_KO[r.status] || r.status, mono: r.contactEmail,
       href: "/admin/requests", score: sc + 10,
     });
@@ -196,11 +204,12 @@ interface CommandPaletteProps {
 // (닫힘 시 query/선택 리셋용 effect 가 필요 없어짐 — react-compiler 규칙 준수).
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   if (!open || typeof document === "undefined") return null;
-  return createPortal(<PaletteInner onClose={() => onOpenChange(false)} />, document.body);
+  return <PaletteInner onClose={() => onOpenChange(false)} />;
 }
 
 function PaletteInner({ onClose }: { onClose: () => void }) {
   const router = useRouter();
+  const [searchFailed, setSearchFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [recents] = useState<Item[]>(() => readRecents());
@@ -209,19 +218,10 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Esc 안전망 + 데이터셋 프리로드 + 포커스
+  // 열렸을 때만 데이터셋을 가져온다.
   useEffect(() => {
-    function onKeyDownDoc(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDownDoc);
-    loadDataset().then(setDataset);
-    const id = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => {
-      document.removeEventListener("keydown", onKeyDownDoc);
-      cancelAnimationFrame(id);
-    };
-  }, [onClose]);
+    loadDataset().then(setDataset).catch(() => setSearchFailed(true));
+  }, []);
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim();
@@ -242,11 +242,18 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
 
   const runItem = useCallback((item: Item) => {
     if (!item.key.startsWith("a-")) pushRecent(item);
-    router.push(item.href);
     onClose();
+    // 같은 화면에서는 Next가 필터·선택 상태를 유지한다. 검색으로 지정한 항목이나 새 요청이
+    // 기존 조건에 가려지지 않도록 해당 화면의 쿼리를 처음부터 다시 적용한다.
+    if (item.href.startsWith(window.location.pathname + "?")) {
+      window.location.assign(item.href);
+      return;
+    }
+    router.push(item.href);
   }, [router, onClose]);
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setSel({ q: query, i: items.length === 0 ? 0 : (selectedIndex + 1) % items.length });
@@ -257,83 +264,90 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
       e.preventDefault();
       const item = items[selectedIndex];
       if (item) runItem(item);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
     }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 pt-[12vh] backdrop-blur-[2px] animate-in fade-in duration-100"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div className="w-[min(600px,92vw)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-100">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent initialFocus={inputRef} className="top-[10dvh] max-h-[80dvh] -translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[600px]">
+        <DialogTitle className="sr-only">통합 검색</DialogTitle>
         <div className="relative border-b border-slate-100">
-          <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="학교·교사·이메일·과목·계정 요청·도메인 검색 — 초성(ㄱㅇㅈ)도 됩니다"
-            className="w-full bg-transparent py-4 pl-11 pr-4 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+            role="combobox"
+            aria-label="학교, 교사, 이메일, 과목, 계정 요청, 도메인 검색"
+            aria-expanded="true"
+            aria-controls="search-results"
+            aria-activedescendant={items.length ? `search-option-${selectedIndex}` : undefined}
+            placeholder="학교·교사·이메일 검색"
+            className="w-full bg-transparent py-4 pl-11 pr-12 text-base text-ink outline-none placeholder:text-slate-500 sm:text-sm"
           />
         </div>
 
-        <div ref={listRef} className="max-h-[55vh] overflow-y-auto py-1.5">
-          {query.trim() && !dataset && (
-            <p className="px-4 py-6 text-center text-xs text-slate-400">불러오는 중…</p>
+        <div ref={listRef} id="search-results" role="listbox" aria-label="검색 결과" className="max-h-[55dvh] overflow-y-auto py-1.5">
+          {query.trim() && searchFailed && (
+            <p role="alert" className="px-4 py-6 text-center text-sm text-rose-700">검색 데이터를 불러오지 못했습니다. 검색창을 다시 열어 주세요.</p>
+          )}
+          {query.trim() && !dataset && !searchFailed && (
+            <p className="px-4 py-6 text-center text-xs text-slate-500">불러오는 중…</p>
           )}
           {items.length === 0 && query.trim() && dataset && (
-            <p className="px-4 py-6 text-center text-xs text-slate-400">
+            <p className="px-4 py-6 text-center text-xs text-slate-500">
               &ldquo;{query}&rdquo; 검색 결과 없음
             </p>
           )}
 
           {items.map((item, index) => {
             const isSelected = index === selectedIndex;
+            const Icon = Object.hasOwn(actionIcons, item.icon) ? actionIcons[item.icon] : ArrowUpRight;
             const showHeader = index === 0 || items[index - 1].section !== item.section;
             return (
               <div key={item.key}>
                 {showHeader && (
-                  <p className="px-4 pb-1 pt-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                  <p className="px-4 pb-1 pt-2.5 text-xs font-semibold text-slate-500">
                     {item.section}
                   </p>
                 )}
                 <div
+                  id={`search-option-${index}`}
+                  role="option"
+                  aria-selected={isSelected}
                   data-idx={index}
                   onMouseEnter={() => setSel({ q: query, i: index })}
                   onClick={() => runItem(item)}
-                  className={`mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] transition-colors ${
-                    isSelected ? "bg-indigo-50 text-slate-900" : "text-slate-700"
+                  className={`mx-1.5 flex cursor-pointer items-center gap-2.5 min-h-11 rounded-lg px-3 py-2 text-sm transition-colors ${
+                    isSelected ? "bg-blue-50 text-ink" : "text-slate-700"
                   }`}
                 >
-                  <span className="shrink-0 text-sm">{item.icon}</span>
+                  <Icon aria-hidden className="size-4 shrink-0 text-slate-600" />
                   <span className="min-w-0 flex-1 truncate">
                     <span className="font-medium text-slate-900">
                       <Highlight text={item.title} query={query} />
                     </span>
-                    {item.titleEn && <span className="ml-2 text-xs text-slate-400">{item.titleEn}</span>}
-                    {item.meta && <span className="ml-2 text-xs text-slate-400">{item.meta}</span>}
+                    {item.titleEn && <span className="ml-2 text-xs text-slate-500">{item.titleEn}</span>}
+                    {item.meta && <span className="ml-2 text-xs text-slate-500">{item.meta}</span>}
                     {item.mono && (
-                      <span className="ml-2 font-mono text-xs text-slate-400">
+                      <span className="ml-2 font-mono text-xs text-slate-500">
                         <Highlight text={item.mono} query={query} />
                       </span>
                     )}
                   </span>
-                  <span className={`shrink-0 text-[11px] ${isSelected ? "text-indigo-500" : "text-slate-300"}`}>↵</span>
+                  <span className={`shrink-0 text-[11px] ${isSelected ? "text-blue-600" : "text-slate-300"}`}>↵</span>
                 </div>
               </div>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
-          <span>↑↓ 이동</span><span>↵ 선택</span><span>esc 닫기</span>
-          <span className="ml-auto">초성 검색 지원 · 어디서든 ⌘K</span>
+        <div className="flex items-center gap-3 border-t border-slate-100 px-4 py-2 text-xs text-slate-600">
+          <span className="hidden sm:inline">↑↓ 이동 · ↵ 선택 · Esc 닫기</span>
+          <span className="sm:ml-auto">초성으로도 검색할 수 있어요.</span>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

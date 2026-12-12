@@ -1,4 +1,5 @@
 "use client";
+import { Link2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,8 +34,8 @@ export default function SchoolStoreLinkDialog() {
     catch { setMessage("아래 링크를 선택해서 직접 복사해 주세요."); }
   }
   return <Dialog open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}>
-    <DialogTrigger className="inline-flex h-7 items-center rounded-md border border-slate-300 px-3 text-xs font-semibold whitespace-nowrap hover:bg-slate-50">학교장터 이메일 입력 링크</DialogTrigger>
-    <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+    <DialogTrigger className="inline-flex h-10 items-center gap-1.5 rounded-lg border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"><Link2 aria-hidden className="size-3.5" />학교장터 이메일 입력 링크</DialogTrigger>
+    <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
       <DialogHeader><DialogTitle>학교장터 이메일 입력 링크 만들기</DialogTitle></DialogHeader>
       {url ? <div className="space-y-4">
         <p className="text-sm">{schoolName} 담당자에게 아래 링크를 보내주세요. 이메일이 제출되면 ‘학교장터 · 초안’으로 접수됩니다.</p>

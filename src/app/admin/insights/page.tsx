@@ -1,5 +1,7 @@
 "use client";
 
+import { TriangleAlert, BookOpen } from "lucide-react";
+
 import { useEffect, useState } from "react";
 import { PageHeader, StatDivider, Card, CardTitle, EmptyState, Spinner } from "@/components/admin/ui";
 import { levelBadgeCls } from "@/lib/school-level";
@@ -89,7 +91,7 @@ export default function InsightsPage() {
     </button>
   );
   if (!data) return error ? <div className="text-center">
-    <EmptyState icon="⚠️" title={error} />
+    <EmptyState icon={TriangleAlert} title={error} />
     {error === "관리자 로그인이 필요합니다." ? <a href="/login" className="text-sm underline">로그인</a> : refreshButton}
   </div> : <Spinner />;
 
@@ -102,7 +104,7 @@ export default function InsightsPage() {
   const coverage = pct(subjectCoverage.filled, subjectCoverage.total);
 
   return (
-    <div className="space-y-4 pb-20 md:pb-0 viz-root">
+    <div className="space-y-4 viz-root">
       {/* dataviz 팔레트: 라이트/다크 각각 검증된 스텝 */}
       <style>{`
         .viz-root {
@@ -144,7 +146,7 @@ export default function InsightsPage() {
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         {/* ── 학교급 ─────────────────────────────────────── */}
         <Card>
-          <CardTitle title="학교급 분포" badge={<span className="text-xs text-slate-400">교사 {levelTotal.toLocaleString()}명</span>} />
+          <CardTitle title="학교급 분포" badge={<span className="text-xs text-slate-500">교사 {levelTotal.toLocaleString()}명</span>} />
           <div className="p-4 md:p-5 space-y-4">
             {/* 100% 스택 바 — 세그먼트 사이 2px 서피스 갭 */}
             <div className="flex h-7 w-full gap-[2px] rounded-md overflow-hidden">
@@ -167,15 +169,15 @@ export default function InsightsPage() {
                     <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${levelBadgeCls[l.level]}`}>{l.level}</span>
                   </div>
                   <p className="text-xl font-extrabold tabular-nums text-slate-900 mt-1.5 leading-none">
-                    {l.teachers.toLocaleString()}<span className="text-xs font-semibold text-slate-400 ml-0.5">명</span>
+                    {l.teachers.toLocaleString()}<span className="text-xs font-semibold text-slate-500 ml-0.5">명</span>
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-1">{pct(l.teachers, levelTotal)}% · {l.schools}개교</p>
+                  <p className="text-xs text-slate-500 mt-1">{pct(l.teachers, levelTotal)}% · {l.schools}개교</p>
                 </div>
               ))}
             </div>
 
             {unclassified.teachers > 0 && (
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-500">
                 미분류 {unclassified.teachers}명 ({unclassified.schools}개교) — 학교 이름에 급 정보가 없어 초·중·고 어디에도 넣지 않음
               </p>
             )}
@@ -184,25 +186,25 @@ export default function InsightsPage() {
 
         {/* ── 과목 ──────────────────────────────────────── */}
         <Card>
-          <CardTitle title="담당 과목" badge={<span className="text-xs text-slate-400">기입 {subjectCoverage.filled.toLocaleString()}명 ({coverage}%)</span>} />
+          <CardTitle title="담당 과목" badge={<span className="text-xs text-slate-500">기입 {subjectCoverage.filled.toLocaleString()}명 ({coverage}%)</span>} />
           <div className="p-4 md:p-5 space-y-2">
             {subjects.length === 0 ? (
-              <EmptyState icon="📚" title="과목 데이터 없음" />
+              <EmptyState icon={BookOpen} title="과목 데이터 없음" />
             ) : (
               <>
                 {subjects.slice(0, 10).map((s) => (
                   <div key={s.name} className="flex items-center gap-3">
-                    <span className="text-xs text-slate-600 w-28 shrink-0 truncate" title={s.name}>{s.name}</span>
+                    <span className="text-xs text-slate-600 w-20 sm:w-28 shrink-0 truncate" title={s.name}>{s.name}</span>
                     <div className="flex-1 min-w-0 h-4 flex items-center">
                       <div className="h-2 rounded-r-[4px]" style={{ background: "var(--viz-seq)", width: `${(s.count / maxSubject) * 100}%`, minWidth: 2 }} />
                     </div>
                     <span className="text-xs font-semibold tabular-nums text-slate-700 w-12 text-right shrink-0">
                       {pct(s.count, subjectCoverage.filled)}%
                     </span>
-                    <span className="text-[11px] tabular-nums text-slate-400 w-10 text-right shrink-0">{s.count}</span>
+                    <span className="text-[11px] tabular-nums text-slate-500 w-10 text-right shrink-0">{s.count}</span>
                   </div>
                 ))}
-                <p className="text-[11px] text-slate-400 pt-1">
+                <p className="text-xs text-slate-500 pt-1">
                   과목을 기입한 {subjectCoverage.filled.toLocaleString()}명(전체의 {coverage}%) 기준 비율.
                   2026-04 이전 가입자는 폼에 과목 항목이 없어 비어 있음.
                 </p>
@@ -213,7 +215,7 @@ export default function InsightsPage() {
 
         {/* ── 완료 교사의 등록 월별 분포 ─────────────────────────── */}
         <Card>
-          <CardTitle title="완료 교사의 등록 월별 분포" badge={<span className="text-xs text-slate-400">이번 달 {monthlyTeachers.find(m => m.month === data.currentMonth)?.count ?? 0}명 · 등록일 기준</span>} />
+          <CardTitle title="완료 교사의 등록 월별 분포" badge={<span className="text-xs text-slate-500">이번 달 {monthlyTeachers.find(m => m.month === data.currentMonth)?.count ?? 0}명 · 등록일 기준</span>} />
           <div className="p-4 md:p-5">
             <div className="flex items-end gap-1.5 h-40">
               {monthlyTeachers.map((m) => {
@@ -221,7 +223,7 @@ export default function InsightsPage() {
                 const isMax = m.count === maxMonthly;
                 return (
                   <div key={m.month} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full group">
-                    <span className={`text-[10px] tabular-nums mb-1 ${isMax ? "font-bold text-slate-900" : "text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity"}`}>
+                    <span className={`text-[10px] tabular-nums mb-1 ${isMax ? "font-bold text-slate-900" : "text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity"}`}>
                       {m.count}
                     </span>
                     <div className="w-full rounded-t-[4px] transition-opacity hover:opacity-80"
@@ -233,12 +235,12 @@ export default function InsightsPage() {
             </div>
             <div className="flex gap-1.5 mt-1.5 border-t pt-1.5" style={{ borderColor: "var(--viz-grid)" }}>
               {monthlyTeachers.map((m) => (
-                <span key={m.month} className="flex-1 min-w-0 text-center text-[9px] text-slate-400 tabular-nums truncate">
+                <span key={m.month} className="flex-1 min-w-0 text-center text-[9px] text-slate-500 tabular-nums truncate">
                   {monthLabel(m.month)}
                 </span>
               ))}
             </div>
-            <p className="text-[11px] text-slate-400 mt-2.5">
+            <p className="text-xs text-slate-500 mt-2.5">
               현재 완료 상태인 교사의 등록일 기준입니다. 업그레이드 완료 월이나 신규 유입을 뜻하지 않으며, 일괄 등록분을 포함할 수 있습니다.
             </p>
           </div>
@@ -246,7 +248,7 @@ export default function InsightsPage() {
 
         {/* ── 월별 계정 요청 ─────────────────────────────── */}
         <Card>
-          <CardTitle title="월별 계정 요청" badge={<span className="text-xs text-slate-400">이번 달 {monthlyRequests.find(m => m.month === data.currentMonth)?.requests ?? 0}건 · 요청 생성일 기준</span>} />
+          <CardTitle title="월별 계정 요청" badge={<span className="text-xs text-slate-500">이번 달 {monthlyRequests.find(m => m.month === data.currentMonth)?.requests ?? 0}건 · 요청 생성일 기준</span>} />
           <div className="p-4 md:p-5">
             <div className="flex items-end gap-1.5 h-40">
               {monthlyRequests.map((m) => {
@@ -254,7 +256,7 @@ export default function InsightsPage() {
                 const isMax = m.requests === maxRequests;
                 return (
                   <div key={m.month} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full group">
-                    <span className={`text-[10px] tabular-nums mb-1 ${isMax ? "font-bold text-slate-900" : "text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity"}`}>
+                    <span className={`text-[10px] tabular-nums mb-1 ${isMax ? "font-bold text-slate-900" : "text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity"}`}>
                       {m.requests}
                     </span>
                     <div className="w-full rounded-t-[4px] transition-opacity hover:opacity-80"
@@ -266,12 +268,12 @@ export default function InsightsPage() {
             </div>
             <div className="flex gap-1.5 mt-1.5 border-t pt-1.5" style={{ borderColor: "var(--viz-grid)" }}>
               {monthlyRequests.map((m) => (
-                <span key={m.month} className="flex-1 min-w-0 text-center text-[9px] text-slate-400 tabular-nums truncate">
+                <span key={m.month} className="flex-1 min-w-0 text-center text-[9px] text-slate-500 tabular-nums truncate">
                   {monthLabel(m.month)}
                 </span>
               ))}
             </div>
-            <p className="text-[11px] text-slate-400 mt-2.5">
+            <p className="text-xs text-slate-500 mt-2.5">
               보관·Market 취소 대기 및 취소·협력사 취소 요청을 제외합니다. 요청 생성일 기준이며 결제 건수나 결제 시점을 뜻하지 않습니다.
             </p>
           </div>
@@ -289,9 +291,9 @@ export default function InsightsPage() {
             { label: "1명뿐인 학교", value: `${totals.singleTeacherSchools}개교`, hint: "확산 여지" },
           ].map((s) => (
             <div key={s.label} className="rounded-lg border p-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{s.label}</p>
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{s.label}</p>
               <p className="text-xl font-extrabold tabular-nums text-slate-900 mt-1 leading-none">{s.value}</p>
-              <p className="text-[11px] text-slate-500 mt-1">{s.hint}</p>
+              <p className="text-xs text-slate-500 mt-1">{s.hint}</p>
             </div>
           ))}
         </div>
@@ -314,7 +316,7 @@ export default function InsightsPage() {
               <span className="text-xs font-semibold tabular-nums text-slate-700 w-12 text-right shrink-0">{s.count}명</span>
             </div>
           ))}
-          <p className="text-[11px] text-slate-400 pt-1">
+          <p className="text-xs text-slate-500 pt-1">
             이 10개교가 전체 완료 교사의 {totals.top10Share}%를 차지합니다.
           </p>
         </div>

@@ -7,7 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans), "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --color-ink: #102b49;
+  --color-canvas: #f3f7fc;
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -50,23 +52,23 @@
 
 :root {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: var(--color-ink);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: var(--color-ink);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: var(--color-ink);
+  --primary: #155de3;
+  --primary-foreground: #fff;
+  --secondary: #eaf1fb;
+  --secondary-foreground: #1f466f;
+  --muted: #f2f6fb;
+  --muted-foreground: #556981;
+  --accent: #eaf3ff;
+  --accent-foreground: #174bb0;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: #dce5ef;
+  --input: #bbcbdc;
+  --ring: #3384f2;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -126,5 +128,43 @@
   }
   html {
     @apply font-sans;
+  }
+  :where(button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary) {
+    cursor: pointer;
+  }
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 3px solid #3981ff;
+    outline-offset: 3px;
+  }
+  :where(h1, h2, h3, label, button) {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.registration-ocean {
+  background: url("/images/registration-ocean.svg") right center / auto 100% no-repeat,
+    linear-gradient(106deg, #e0edff 0%, #d6f3ff 52%, #9ce7f7 100%);
+}
+
+@media (max-width: 950px) {
+  .registration-ocean {
+    background-size: 53% auto, cover;
+    background-position: right bottom;
+  }
+}
+
+@media (max-width: 639px) {
+  .registration-ocean {
+    background-size: clamp(154px, 56%, 248px) auto, cover;
+    background-position: right -16px bottom, center;
   }
 }

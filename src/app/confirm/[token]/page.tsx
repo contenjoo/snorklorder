@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Check, CircleCheck, Copy, LoaderCircle } from "lucide-react";
+import { ReviewPage, ReviewStatus } from "@/app/confirm/_components/review";
 import { useParams } from "next/navigation";
 import { SUBJECT_EN, copyEmails as copyEmailsTo } from "@/lib/ui-format";
 
@@ -36,8 +38,9 @@ export default function ConfirmPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(false);
+  const [confirmedCount, setConfirmedCount] = useState<number | null>(null);
   const [copied, setCopied] = useState("");
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export default function ConfirmPage() {
           setSelected(new Set(result.confirmedIds));
         }
         if (result.batch.status === "confirmed") {
-          setDone(true);
+          setConfirmedCount(new Set(result.confirmedIds).size);
         }
       })
       .catch(() => setError("Failed to load"))
@@ -97,7 +100,8 @@ export default function ConfirmPage() {
   };
 
   const handleSubmit = async () => {
-    if (selected.size === 0) return;
+    if (selected.size === 0 || submitting) return;
+    setSubmitError("");
     setSubmitting(true);
     try {
       const response = await fetch(`/api/confirm/${token}`, {
@@ -106,39 +110,26 @@ export default function ConfirmPage() {
         body: JSON.stringify({ confirmedTeacherIds: Array.from(selected) }),
       });
       const result = await response.json();
-      if (result.success) {
-        setDone(true);
-      } else if (result.error) {
-        alert(result.error);
+      if (response.ok && result.success && Number.isSafeInteger(result.count) && result.count >= 0) {
+        setConfirmedCount(result.count);
+      } else {
+        setSubmitError(result.error || "Failed to confirm. Please try again.");
       }
     } catch {
-      alert("Failed to confirm. Please try again.");
+      setSubmitError("Failed to confirm. Please try again.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-gray-500 text-lg">Loading...</div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="bg-white rounded-xl shadow-lg p-8 max-w-md text-center">
-          <div className="text-5xl mb-4">❌</div>
-          <h1 className="text-xl font-bold text-gray-900 mb-2">Invalid Link</h1>
-          <p className="text-gray-500">This confirmation link is invalid or has expired.</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!data) return null;
+  if (loading) return <ReviewPage><ReviewStatus /></ReviewPage>;
+  if (error || !data) return (
+    <ReviewPage>
+      <ReviewStatus error={error === "Failed to load" ? "Failed to load" : "Invalid link"}>
+        {error === "Failed to load" ? "Please check your connection and refresh the page." : "This confirmation link is invalid or has expired."}
+      </ReviewStatus>
+    </ReviewPage>
+  );
 
   const batchTeacherIds = new Set(data.teachers.map((t) => t.id));
   const allTeachers = [...data.teachers, ...(data.newTeachers || [])];
@@ -150,174 +141,158 @@ export default function ConfirmPage() {
     bySchool.get(key)!.teachers.push({ ...teacher, isNew: !batchTeacherIds.has(teacher.id) });
   }
 
-  if (done) {
+  if (confirmedCount !== null && confirmedCount !== selected.size) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="bg-white rounded-xl shadow-lg p-8 max-w-md text-center">
-          <div className="text-5xl mb-4">✅</div>
-          <h1 className="text-xl font-bold text-gray-900 mb-2">Confirmed!</h1>
-          <p className="text-gray-500 mb-1">{selected.size} teacher(s) marked as upgraded.</p>
-          <p className="text-gray-400 text-sm">Thank you, Jon! You can close this page.</p>
+      <ReviewPage>
+        <ReviewStatus error={`${confirmedCount} of ${selected.size} upgrades confirmed`}>
+          <button className="min-h-11 font-semibold text-blue-700 underline" onClick={() => window.location.reload()}>
+            Refresh batch status
+          </button>
+        </ReviewStatus>
+      </ReviewPage>
+    );
+  }
+
+  if (confirmedCount !== null) {
+    return (
+      <ReviewPage>
+        <div role="status" className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-10">
+          <CircleCheck aria-hidden className="mx-auto mb-4 size-10 text-teal-700" />
+          <h1 className="text-2xl font-bold">Upgrades confirmed</h1>
+          <p className="mt-2">{confirmedCount} {confirmedCount === 1 ? "teacher" : "teachers"} marked as upgraded.</p>
+          <p className="mt-2 text-sm text-slate-600">Thank you, Jon! You can close this page.</p>
         </div>
-      </div>
+      </ReviewPage>
     );
   }
 
   const stats = data.stats;
+  const summary = [
+    { label: "Schools", count: stats.totalSchools, color: "text-ink" },
+    { label: "Pending", count: stats.pending, color: "text-amber-700" },
+    { label: "Sent", count: stats.sent, color: "text-blue-700" },
+    { label: "Upgraded", count: stats.upgraded, color: "text-teal-700" },
+  ];
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8 px-4">
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-xl">
-              🐳
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-gray-900">Snorkl Upgrade Portal</h1>
-              <p className="text-sm text-gray-500">
-                Sent on {new Date(data.batch.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-3 mt-4">
-            <div className="text-center p-2 bg-gray-50 rounded-lg">
-              <div className="text-lg font-bold text-gray-900">{stats.totalSchools}</div>
-              <div className="text-[11px] text-gray-500">Schools</div>
-            </div>
-            <div className="text-center p-2 bg-yellow-50 rounded-lg">
-              <div className="text-lg font-bold text-yellow-700">{stats.pending}</div>
-              <div className="text-[11px] text-yellow-600">Pending</div>
-            </div>
-            <div className="text-center p-2 bg-blue-50 rounded-lg">
-              <div className="text-lg font-bold text-blue-700">{stats.sent}</div>
-              <div className="text-[11px] text-blue-600">Sent</div>
-            </div>
-            <div className="text-center p-2 bg-green-50 rounded-lg">
-              <div className="text-lg font-bold text-green-700">{stats.upgraded}</div>
-              <div className="text-[11px] text-green-600">Upgraded</div>
-            </div>
-          </div>
+    <ReviewPage size="batch">
+      <header className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Teacher upgrades</h1>
+          <p className="text-sm text-slate-600">
+            Sent on {new Date(data.batch.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
+          </p>
         </div>
-
-        <p className="text-gray-600 text-sm mb-4 px-1">
-          Hi Jon! Please check the teachers you&apos;ve upgraded, then click <b>Confirm</b>.
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Hi Jon! Select the teachers you&apos;ve upgraded, then confirm your selection.
         </p>
-
-        <div className="flex items-center justify-between mb-3 px-1">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={selectAll}
-              className="text-sm font-medium text-blue-600 hover:text-blue-800"
-            >
-              {selected.size === data.teachers.length ? "Deselect All" : "Select All"}
-            </button>
-            <button
-              onClick={copyAllEmails}
-              className="text-sm font-medium text-gray-500 hover:text-gray-700"
-            >
-              📋 Copy All Emails
-            </button>
-          </div>
-          <span className="text-sm text-gray-500">
-            {selected.size} / {allTeachers.length} selected
-          </span>
-        </div>
-
-        {Array.from(bySchool.entries()).map(([schoolName, { nameEn, team, teachers: schoolTeachers }]) => {
-          const isIndividual = team?.includes("개별");
-          return (
-          <div key={schoolName} className="bg-white rounded-xl shadow-sm border mb-4 overflow-hidden">
-            <div className="bg-gray-50 px-4 py-3 border-b flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-semibold text-gray-900">
-                    {nameEn || schoolName}
-                    {nameEn && <span className="ml-2 text-sm font-normal text-gray-400">{schoolName}</span>}
-                    <span className="ml-2 text-sm font-normal text-gray-500">
-                      ({schoolTeachers.length})
-                    </span>
-                  </h2>
-                </div>
-                <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                  isIndividual
-                    ? "bg-orange-100 text-orange-700"
-                    : "bg-indigo-100 text-indigo-700"
-                }`}>
-                  {isIndividual ? "Teacher Upgrade" : "School Upgrade"}
-                </span>
-              </div>
-              <button
-                onClick={() => copySchoolEmails(schoolTeachers)}
-                className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-700 transition-colors"
-                title="Copy emails"
-              >📋</button>
+        <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 min-[400px]:grid-cols-4 sm:gap-6">
+          {summary.map(({ label, count, color }) => (
+            <div key={label}>
+              <dt className="text-xs font-medium text-slate-600 sm:text-sm">{label}</dt>
+              <dd className={`mt-1 text-2xl font-bold tabular-nums ${color}`}>{count}</dd>
             </div>
-            <div className="divide-y">
-              {schoolTeachers.map((teacher) => (
-                <label
-                  key={teacher.id}
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected.has(teacher.id)}
-                    onChange={() => toggle(teacher.id)}
-                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-gray-900 truncate">{teacher.email}</span>
-                      {teacher.subject && (
-                        <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                          {SUBJECT_EN[teacher.subject] || teacher.subject}
-                        </span>
-                      )}
-                      {teacher.isNew && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 font-bold">NEW</span>
-                      )}
-                    </div>
-                    {teacher.name && teacher.name !== teacher.email.split("@")[0] && (
-                      <div className="text-sm text-gray-500">{teacher.name}</div>
-                    )}
-                  </div>
-                  <span
-                    className={`text-xs px-2 py-1 rounded-full ${
-                      teacher.status === "upgraded"
-                        ? "bg-green-100 text-green-700"
-                        : teacher.status === "sent"
-                        ? "bg-blue-100 text-blue-700"
-                        : "bg-gray-100 text-gray-600"
-                    }`}
-                  >
-                    {teacher.status}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-        );
-        })}
+          ))}
+        </dl>
+      </header>
 
-        <div className="sticky bottom-4 mt-6">
+      {allTeachers.length === 0 ? (
+        <p className="py-10 text-center text-slate-600">There are no teachers in this batch.</p>
+      ) : (
+        <div className="my-2 flex flex-wrap items-center justify-between gap-x-3">
           <button
-            onClick={handleSubmit}
-            disabled={selected.size === 0 || submitting}
-            className="w-full py-4 rounded-xl text-white font-bold text-lg shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 hover:bg-blue-700 active:bg-blue-800"
+            onClick={selectAll}
+            disabled={submitting}
+            className="min-h-11 rounded-lg px-1 text-sm font-semibold text-blue-700 hover:underline"
           >
-            {submitting
-              ? "Confirming..."
-              : `✅ Confirm ${selected.size} Upgrade${selected.size !== 1 ? "s" : ""}`}
+            {selected.size === allTeachers.length ? "Deselect All" : "Select All"}
+          </button>
+          <button
+            onClick={copyAllEmails}
+            className="flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-slate-700 hover:text-blue-700"
+          >
+            <Copy aria-hidden className="size-4" /> Copy All Emails
           </button>
         </div>
+      )}
 
-        {copied && (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl text-sm font-medium shadow-lg z-50 bg-gray-800 text-white">
-            ✅ {copied}
+      {Array.from(bySchool.entries()).map(([schoolName, { nameEn, team, teachers: schoolTeachers }]) => (
+        <section key={schoolName} className="mb-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-blue-700">{team?.includes("개별") ? "Teacher Upgrade" : "School Upgrade"}</p>
+              <h2 className="mt-0.5 font-semibold">
+                {nameEn || schoolName} <span className="text-slate-600">({schoolTeachers.length})</span>
+              </h2>
+              {nameEn && nameEn !== schoolName && <p lang="ko" className="text-sm text-slate-600">{schoolName}</p>}
+            </div>
+            <button
+              onClick={() => copySchoolEmails(schoolTeachers)}
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:border-blue-300 hover:text-blue-700 sm:px-3"
+              aria-label={`Copy emails for ${nameEn || schoolName}`}
+              title="Copy emails"
+            >
+              <Copy aria-hidden className="size-4" /><span className="hidden sm:inline">Copy emails</span>
+            </button>
+          </header>
+          <div className="divide-y divide-slate-100">
+            {schoolTeachers.map((teacher) => (
+              <label
+                key={teacher.id}
+                className="flex cursor-pointer items-start gap-3 px-4 py-4 transition-colors hover:bg-slate-50 has-checked:bg-blue-50 sm:px-6"
+              >
+                <input
+                  type="checkbox"
+                  checked={selected.has(teacher.id)}
+                  onChange={() => toggle(teacher.id)}
+                  disabled={submitting}
+                  className="mt-0.5 size-5 shrink-0 scroll-mb-36 accent-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{teacher.email}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
+                    {teacher.name && teacher.name !== teacher.email.split("@")[0] && <span>{teacher.name}</span>}
+                    {teacher.subject && <span>{SUBJECT_EN[teacher.subject] || teacher.subject}</span>}
+                    {teacher.isNew && <span className="rounded bg-teal-50 px-1.5 py-0.5 text-xs font-semibold text-teal-800">New</span>}
+                    <span className={`rounded-md px-2 py-0.5 text-xs font-semibold capitalize sm:ml-auto ${
+                      teacher.status === "upgraded"
+                        ? "bg-teal-50 text-teal-800"
+                        : teacher.status === "sent"
+                        ? "bg-blue-100 text-blue-800"
+                        : "bg-amber-50 text-amber-800"
+                    }`}>
+                      {teacher.status}
+                    </span>
+                  </div>
+                </div>
+              </label>
+            ))}
           </div>
-        )}
-      </div>
-    </div>
+        </section>
+      ))}
+
+      {allTeachers.length > 0 && (
+        <div className="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-4 sm:mx-0 sm:rounded-2xl sm:border sm:shadow-md">
+          {submitError && <p role="alert" className="mb-2 text-sm font-medium text-rose-700">{submitError}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p role="status" className="text-sm font-semibold tabular-nums">{selected.size} / {allTeachers.length} selected</p>
+            <button
+              onClick={handleSubmit}
+              disabled={selected.size === 0 || submitting}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 sm:w-auto"
+            >
+              {submitting ? <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" /> : <Check aria-hidden className="size-5" />}
+              {submitting ? "Confirming…" : `Confirm ${selected.size} Upgrade${selected.size !== 1 ? "s" : ""}`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {copied && (
+        <div role="status" className="pointer-events-none fixed top-6 left-1/2 z-50 flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-xl bg-ink px-5 py-3 text-sm font-medium text-white shadow-lg">
+          <CircleCheck aria-hidden className="size-4" /> {copied}
+        </div>
+      )}
+    </ReviewPage>
   );
 }

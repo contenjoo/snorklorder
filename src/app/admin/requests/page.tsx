@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { CircleCheck } from "lucide-react";
+
+import { useState } from "react";
+import { useAdminQuery } from "@/components/admin/use-admin-query";
 import { Button } from "@/components/ui/button";
 import { useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
 import { PageHeader, StatDivider, StatusChip, StatusDot, EmptyState } from "@/components/admin/ui";
@@ -24,24 +27,15 @@ interface SchoolRequest {
 
 
 export default function RequestsPage() {
-  const [requests, setRequests] = useState<SchoolRequest[]>([]);
   const [processing, setProcessing] = useState<number | null>(null);
   const [billingProcessing, setBillingProcessing] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const { confirmEmails, confirmationDialog } = useRegistrationEmailConfirmation();
 
-  async function load() {
-    const res = await fetch("/api/school-requests");
-    const data = await res.json();
-    if (!res.ok) {
-      setRequests([]);
-      setMessage(data.error || "목록을 불러오지 못했습니다.");
-      return;
-    }
-    setRequests(Array.isArray(data) ? data : []);
-  }
-
-  useEffect(() => { load(); }, []);
+  const { data, refresh: load } = useAdminQuery<SchoolRequest[]>(
+    "/api/school-requests", "목록을 불러오지 못했습니다.", setMessage, { showServerError: true },
+  );
+  const requests = Array.isArray(data) ? data : [];
 
   async function handleAction(id: number, action: "approve" | "reject") {
     setProcessing(id);
@@ -100,7 +94,7 @@ export default function RequestsPage() {
   const processed = requests.filter((r) => r.status !== "pending");
 
   return (
-    <div className="space-y-4 pb-20 md:pb-0">
+    <div className="space-y-4">
       {confirmationDialog}
       {/* Header */}
       <PageHeader title="학교 등록 요청">
@@ -135,7 +129,7 @@ export default function RequestsPage() {
           <div className="flex items-center gap-2 mb-3">
             <div className="w-1 h-5 rounded-full bg-amber-400" />
             <h2 className="text-sm font-bold text-slate-900">승인 대기</h2>
-            <span className="text-xs text-slate-400">{pending.length}건</span>
+            <span className="text-xs text-slate-600">{pending.length}건</span>
           </div>
           <div className="space-y-2">
             {pending.map((r) => (
@@ -145,14 +139,14 @@ export default function RequestsPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
                       <span className="font-medium text-slate-900">{r.name}</span>
-                      {r.nameEn && <span className="text-xs text-slate-400">{r.nameEn}</span>}
-                      {r.region && <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{r.region}</span>}
-                      {r.domain && <span className="text-[10px] font-mono text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">@{r.domain}</span>}
+                      {r.nameEn && <span className="text-xs text-slate-600">{r.nameEn}</span>}
+                      {r.region && <span className="text-xs text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">{r.region}</span>}
+                      {r.domain && <span className="text-xs font-mono text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">@{r.domain}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-500 ml-4">
                       <span>{r.contactName}</span>
-                      <span className="font-mono text-slate-400 break-all">{r.contactEmail}</span>
-                      <span className="text-slate-300">
+                      <span className="font-mono text-slate-600 break-all">{r.contactEmail}</span>
+                      <span className="text-slate-500">
                         {new Date(r.createdAt).toLocaleDateString("ko-KR", { month: "short", day: "numeric" })}
                       </span>
                     </div>
@@ -162,14 +156,14 @@ export default function RequestsPage() {
                       size="sm"
                       onClick={() => handleAction(r.id, "approve")}
                       disabled={processing === r.id}
-                      className="h-7 text-xs bg-slate-900 hover:bg-slate-800"
+                      className="h-10 px-4 text-sm bg-blue-600 hover:bg-blue-700"
                     >
                       {processing === r.id ? "처리중..." : "승인"}
                     </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50"
+                      className="h-10 px-4 text-sm text-red-600 hover:text-red-700 hover:bg-red-50"
                       onClick={() => handleAction(r.id, "reject")}
                       disabled={processing === r.id}
                     >
@@ -184,7 +178,7 @@ export default function RequestsPage() {
       )}
 
       {pending.length === 0 && (
-        <EmptyState icon="✅" title="대기 중인 요청이 없습니다" hint="새 학교 등록 요청이 오면 여기에 표시됩니다." />
+        <EmptyState icon={CircleCheck} title="대기 중인 요청이 없습니다" hint="새 학교 등록 요청이 오면 여기에 표시됩니다." />
       )}
 
       {/* Processed requests */}
@@ -193,7 +187,7 @@ export default function RequestsPage() {
           <div className="flex items-center gap-2 mb-3">
             <div className="w-1 h-5 rounded-full bg-slate-300" />
             <h2 className="text-sm font-bold text-slate-900">처리 완료</h2>
-            <span className="text-xs text-slate-400">{processed.length}건</span>
+            <span className="text-xs text-slate-600">{processed.length}건</span>
           </div>
           <div className="bg-white rounded-xl border overflow-hidden divide-y divide-slate-100">
             {processed.map((r) => (
@@ -207,9 +201,9 @@ export default function RequestsPage() {
                     <StatusChip status={r.status} className="shrink-0" />
                     <span className="min-w-0 truncate text-sm font-medium text-slate-900">{r.name}</span>
                   </div>
-                  <div className="mt-1 flex min-w-0 flex-col gap-0.5 text-xs text-slate-400 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="mt-1 flex min-w-0 flex-col gap-0.5 text-xs text-slate-600 sm:flex-row sm:items-center sm:gap-3">
                     <span className="break-all font-mono">{r.contactEmail}</span>
-                    <span className="shrink-0 text-[10px] text-slate-300">
+                    <span className="shrink-0 text-xs text-slate-500">
                       {r.reviewedAt && new Date(r.reviewedAt).toLocaleDateString("ko-KR", { month: "short", day: "numeric" })}
                     </span>
                   </div>
@@ -219,7 +213,7 @@ export default function RequestsPage() {
                     {r.accountRequestId ? (
                       <a
                         href={`/admin/accounts?focus=${r.accountRequestId}`}
-                        className="inline-flex h-8 w-full items-center justify-center whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-100 lg:w-auto"
+                        className="inline-flex h-10 w-full items-center justify-center whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-100 lg:w-auto"
                       >
                         계정·청구 #{r.accountRequestId} 열기
                       </a>

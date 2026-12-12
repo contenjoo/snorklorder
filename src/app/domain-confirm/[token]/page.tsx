@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { ConfirmationAction, RequestDetail, ReviewPage, ReviewStatus } from "@/app/confirm/_components/review";
 
 interface DomainRequest {
   id: number;
@@ -50,59 +50,44 @@ export default function DomainConfirmPage({ params }: { params: Promise<{ token:
     }
   }
 
-  if (loading) return <div className="p-8 text-center text-gray-400">Loading...</div>;
-  if (error) return <div className="p-8 text-center text-red-600">{error}</div>;
-  if (!req) return null;
+  if (loading) return <ReviewPage><ReviewStatus /></ReviewPage>;
+  if (error || !req) return (
+    <ReviewPage>
+      <ReviewStatus error={error || "Request unavailable"}>
+        Please reopen the latest confirmation link to check the request.
+      </ReviewStatus>
+    </ReviewPage>
+  );
 
   const alreadyDone = req.status === "done" || !!req.confirmedAt;
   const display = req.schoolNameEn || req.schoolName;
 
   return (
-    <div className="min-h-screen bg-gray-50 py-10 px-4">
-      <div className="max-w-xl mx-auto bg-white rounded-2xl shadow-sm border p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center">
-            <span className="text-white text-xs font-bold">S</span>
-          </div>
-          <h1 className="text-lg font-bold">Snorkl — Paid Domain Request</h1>
-        </div>
+    <ReviewPage>
+      <article className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+        <header>
+          <p className="mb-1 text-sm font-medium text-blue-700">Paid domain request #{req.id}</p>
+          <h1 className="text-2xl font-bold tracking-tight">@{req.domain}</h1>
+        </header>
 
-        <div className="space-y-1">
-          <div className="text-xs text-gray-400 uppercase tracking-wider font-medium">Domain</div>
-          <div className="text-2xl font-bold text-blue-700 font-mono">@{req.domain}</div>
-        </div>
+        <dl className="space-y-4 border-y border-slate-200 py-5">
+          <RequestDetail label="School">
+            {display}
+            {req.schoolNameEn && req.schoolName !== req.schoolNameEn && (
+              <span lang="ko" className="mt-1 block text-sm font-normal text-slate-600">{req.schoolName}</span>
+            )}
+          </RequestDetail>
+          {req.team && <RequestDetail label="Team">{req.team}</RequestDetail>}
+        </dl>
 
-        <div className="space-y-1">
-          <div className="text-xs text-gray-400 uppercase tracking-wider font-medium">School</div>
-          <div className="text-base font-semibold text-gray-900">{display}</div>
-          {req.schoolNameEn && req.schoolName !== req.schoolNameEn && (
-            <div className="text-sm text-gray-500">{req.schoolName}</div>
-          )}
-          {req.team && <div className="text-xs text-gray-500 mt-1">Team: {req.team}</div>}
-        </div>
-
-
-
-        <div className="pt-2 border-t">
-          {done || alreadyDone ? (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
-              <span className="text-emerald-600 text-xl">✓</span>
-              <div>
-                <div className="font-semibold text-emerald-900">
-                  {done ? "Confirmed — Thank you!" : "Already confirmed"}
-                </div>
-                <div className="text-xs text-emerald-700">
-                  Banghyun has been notified.
-                </div>
-              </div>
-            </div>
-          ) : (
-            <Button onClick={confirm} disabled={submitting} className="w-full h-11 bg-blue-600 hover:bg-blue-700">
-              {submitting ? "Submitting..." : "✓ Domain Enabled as Paid"}
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+        <ConfirmationAction
+          confirmed={done ? "Confirmed — Thank you!" : alreadyDone && "Already confirmed"}
+          message="The domain confirmation has been recorded."
+          onConfirm={confirm}
+          submitting={submitting}
+          label="Domain Enabled as Paid"
+        />
+      </article>
+    </ReviewPage>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useAdminQuery } from '@/components/admin/use-admin-query';
 
 type Item = { message_id: string; request_id: number | null; school_name: string | null; sender: string; received_at: string; excerpt: string; reason: string | null; evidence_reason: string; outcome: string | null; authenticated: boolean; source_verified: boolean; incomplete: boolean };
 type View = 'review' | 'resolved' | 'unlinked' | 'ignored';
@@ -22,24 +23,21 @@ const OUTCOME: Record<string, { label: string; cls: string }> = {
 export default function ProcessingMailPage() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [view, setView] = useState<View>('review');
-  const [items, setItems] = useState<Item[] | null>(null);
-  const [counts, setCounts] = useState<Counts | null>(null);
   const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function load(currentView: View, current: number) {
-    const res = await fetch(`/api/admin/processing-mail?view=${currentView}&page=${current}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error('목록을 불러오지 못했습니다. 관리자 로그인 상태를 확인해 주세요.');
-    const data = await res.json();
-    setItems(data.items); setHasMore(data.hasMore); setCounts(data.counts ?? null);
-  }
-  useEffect(() => { load(view, page).catch((e) => { setItems([]); setMessage(e.message); }); }, [view, page]);
+  const { data, loading, refresh } = useAdminQuery<{ items: Item[]; counts?: Counts; hasMore: boolean }>(
+    `/api/admin/processing-mail?view=${view}&page=${page}`,
+    '목록을 불러오지 못했습니다. 관리자 로그인 상태를 확인해 주세요.', setMessage,
+  );
+  const items = data?.items ?? (loading ? null : []);
+  const counts = data?.counts;
+  const hasMore = data?.hasMore;
 
   function switchView(next: View) {
     if (next === view) return;
-    setItems(null); setPage(0); setMessage(''); setView(next);
+    setPage(0); setMessage(''); setView(next);
   }
 
   async function review(item: Item, action: 'confirm' | 'exclude') {
@@ -50,7 +48,7 @@ export default function ProcessingMailPage() {
       const res = await fetch('/api/admin/processing-mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageId: item.message_id, requestId: item.request_id, action, note }) });
       const data = await res.json(); if (!res.ok) throw new Error(data.error);
       setMessage(action === 'confirm' ? '처리 완료를 기록했습니다. 추가 메일은 발송하지 않았습니다.' : '검토에서 제외했습니다.');
-      await load(view, page);
+      await refresh();
     } catch (e) { setMessage(e instanceof Error ? e.message : '요청 실패'); } finally { setBusy(false); }
   }
 
@@ -58,11 +56,11 @@ export default function ProcessingMailPage() {
   const emptyText = view === 'review' ? '검토할 답장이 없습니다 ✓' : view === 'resolved' ? '처리된 답장이 없습니다' : view === 'unlinked' ? '연결 실패한 답장이 없습니다 ✓' : '답장이 아닌 메일이 없습니다';
 
   return (
-    <div className="space-y-3 pb-20 md:pb-0">
+    <div className="space-y-3">
       <div>
-        <Link href="/admin/accounts" className="text-xs text-slate-500 hover:underline">← 계정 요청</Link>
-        <h1 className="text-lg font-bold text-slate-900">처리 완료 메일 검토</h1>
-        <p className="text-xs text-slate-500">Jon이 직접 답장했고 계정·내용이 요청과 일치하면 자동으로 완료 처리합니다. 조건이 부족한 답장만 &quot;검토 필요&quot;에 남습니다.</p>
+        <Link href="/admin/accounts" className="mt-1 text-[13px] text-slate-600 hover:underline">← 계정 요청</Link>
+        <h1 className="text-[22px] font-bold tracking-tight text-ink sm:text-2xl">처리 완료 메일 검토</h1>
+        <p className="mt-1 text-[13px] text-slate-600">Jon이 직접 답장했고 계정·내용이 요청과 일치하면 자동으로 완료 처리합니다. 조건이 부족한 답장만 &quot;검토 필요&quot;에 남습니다.</p>
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="메일 분류">
@@ -71,22 +69,23 @@ export default function ProcessingMailPage() {
             key={v.value}
             type="button"
             role="tab"
+            disabled={busy}
             aria-selected={view === v.value}
             onClick={() => switchView(v.value)}
-            className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${view === v.value ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}
+            className={`min-h-9 rounded-lg px-3 py-1 text-xs font-medium transition-colors ${view === v.value ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}
           >
             {v.label}{counts ? ` ${counts[v.value]}` : ''}
           </button>
         ))}
       </div>
-      <p className="text-[11px] text-slate-400">{current.hint}</p>
+      <p className="text-xs text-slate-600">{current.hint}</p>
 
       {message && <p role="status" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">{message}</p>}
 
       {items === null ? (
-        <p className="rounded-xl border bg-white py-10 text-center text-sm text-slate-400">불러오는 중…</p>
+        <p className="rounded-xl border bg-white py-10 text-center text-sm text-slate-600">불러오는 중…</p>
       ) : items.length === 0 ? (
-        <p className="rounded-xl border bg-white py-10 text-center text-sm text-slate-400">{emptyText}</p>
+        <p className="rounded-xl border bg-white py-10 text-center text-sm text-slate-600">{emptyText}</p>
       ) : (
         <div className="space-y-2">
           {items.map((item, i) => {
@@ -100,7 +99,7 @@ export default function ProcessingMailPage() {
                     {item.request_id ? `#${item.request_id} ${item.school_name || ''}` : '연결된 요청 없음'}
                   </h2>
                   {outcome && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${outcome.cls}`}>{outcome.label}</span>}
-                  <span className="ml-auto text-[11px] text-slate-400">{new Date(item.received_at).toLocaleString('ko-KR')} · {item.sender}</span>
+                  <span className="ml-auto text-xs text-slate-600">{new Date(item.received_at).toLocaleString('ko-KR')} · {item.sender}</span>
                 </div>
                 {excerpt
                   ? <blockquote className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-2.5 text-[12px] text-slate-700">{excerpt}</blockquote>
@@ -127,9 +126,9 @@ export default function ProcessingMailPage() {
 
       {(page > 0 || hasMore) && (
         <div className="flex items-center justify-center gap-3 text-xs">
-          <button className="rounded-lg px-3 py-1 ring-1 ring-slate-200 disabled:opacity-40" disabled={page === 0 || busy} onClick={() => { setItems(null); setPage(page - 1); }}>이전</button>
+          <button className="rounded-lg px-3 py-1 ring-1 ring-slate-200 disabled:opacity-40" disabled={page === 0 || busy} onClick={() => { setPage(page - 1); }}>이전</button>
           <span className="text-slate-500">{page + 1}페이지</span>
-          <button className="rounded-lg px-3 py-1 ring-1 ring-slate-200 disabled:opacity-40" disabled={!hasMore || busy} onClick={() => { setItems(null); setPage(page + 1); }}>다음</button>
+          <button className="rounded-lg px-3 py-1 ring-1 ring-slate-200 disabled:opacity-40" disabled={!hasMore || busy} onClick={() => { setPage(page + 1); }}>다음</button>
         </div>
       )}
     </div>

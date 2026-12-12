@@ -3,7 +3,7 @@
 import { AccountHistoryNotice } from "@/components/account-history-notice";
 import type { AccountHistory } from "@/lib/account-history";
 import { use, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { ConfirmationAction, RequestDetail, ReviewPage, ReviewStatus } from "@/app/confirm/_components/review";
 import { isProcessingConfirmed } from "@/lib/account-processing";
 import { confirmActionLabel, termLabel } from "@/lib/account-email-template";
 
@@ -75,6 +75,7 @@ export default function AccountConfirmPage({ params }: { params: Promise<{ token
   }, [token]);
 
   async function confirm() {
+    if (!req || submitting) return;
     setSubmitting(true);
     try {
       const res = await fetch(`/api/account-confirm/${token}`, {
@@ -83,9 +84,16 @@ export default function AccountConfirmPage({ params }: { params: Promise<{ token
         body: JSON.stringify({ alsoConfirmIds: Array.from(includeSiblings) }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success && Array.isArray(data.processedIds)) {
+        const processed = new Set(data.processedIds);
+        const requested = [req.id, ...includeSiblings];
+        const missing = requested.filter((id) => !processed.has(id));
+        if (missing.length) {
+          setError(`${requested.length - missing.length} of ${requested.length} confirmed. Check the status of ${missing.map((id) => "#" + id).join(", ")}.`);
+          return;
+        }
         setDone(true);
-        if (req) setReq({ ...req, confirmedAt: new Date().toISOString() });
+        setReq({ ...req, confirmedAt: new Date().toISOString() });
       } else {
         setError(data.error || "Failed to confirm");
       }
@@ -96,9 +104,18 @@ export default function AccountConfirmPage({ params }: { params: Promise<{ token
     }
   }
 
-  if (loading) return <div className="p-8 text-center text-gray-400">Loading...</div>;
-  if (error) return <div className="p-8 text-center text-red-600">{error}</div>;
-  if (!req) return null;
+  if (loading) return <ReviewPage><ReviewStatus /></ReviewPage>;
+  if (error || !req) return (
+    <ReviewPage>
+      <ReviewStatus error={error || "Request unavailable"}>
+        {req ? (
+          <button className="min-h-11 font-semibold text-blue-700 underline" onClick={() => window.location.reload()}>
+            Refresh request status
+          </button>
+        ) : "Please reopen the latest confirmation link to check the request."}
+      </ReviewStatus>
+    </ReviewPage>
+  );
 
   const alreadyConfirmed = isProcessingConfirmed(req);
   const emails = req.emails.split(/[,;\n]+/).map((e) => e.trim()).filter(Boolean);
@@ -106,95 +123,73 @@ export default function AccountConfirmPage({ params }: { params: Promise<{ token
   const schoolRenewal = req.type === "extension" && req.accountType === "school";
 
   return (
-    <div className="min-h-screen bg-gray-50 py-10 px-4">
-      <div className="max-w-xl mx-auto bg-white rounded-2xl shadow-sm border p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center">
-            <span className="text-white text-xs font-bold">S</span>
-          </div>
-          <h1 className="text-lg font-bold">Snorkl — Request Confirmation</h1>
-        </div>
-
-        <div className="space-y-1">
-          <div className="text-xs text-gray-400 uppercase tracking-wider font-medium">
-            {req.applicantType === "individual" ? "Individual" : "School"}
-          </div>
-          <div className="text-xl font-bold text-gray-900">{displayName}</div>
+    <ReviewPage>
+      <article className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+        <header>
+          <p className="mb-1 text-sm font-medium text-blue-700">
+            {req.applicantType === "individual" ? "Individual" : "School"} request #{req.id}
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{displayName}</h1>
           {req.schoolNameEn && req.schoolName !== req.schoolNameEn && (
-            <div className="text-sm text-gray-500">{req.schoolName}</div>
+            <p lang="ko" className="mt-1 text-sm text-slate-600">{req.schoolName}</p>
           )}
-        </div>
+        </header>
 
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div>
-            <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">Request</div>
-            <div className="text-gray-900">{schoolRenewal ? "School-wide Extension" : TYPE_LABELS[req.type] || req.type}</div>
-          </div>
+        <dl className="grid gap-4 border-y border-slate-200 py-5 text-[15px] sm:grid-cols-2">
+          <RequestDetail label="Request">
+            {schoolRenewal ? "School-wide Extension" : TYPE_LABELS[req.type] || req.type}
+          </RequestDetail>
           {(req.type === "upgrade" || req.type === "extension") && (
             <>
-              <div>
-                <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">Account Type</div>
-                <div className="text-gray-900">{req.accountType === "school" ? "School-wide license" : req.accountType}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">Quantity</div>
-                <div className="text-gray-900">{req.quantity || 1}</div>
-              </div>
+              <RequestDetail label="Account type">
+                {req.accountType === "school" ? "School-wide license" : req.accountType}
+              </RequestDetail>
+              <RequestDetail label="Quantity">{req.quantity || 1}</RequestDetail>
             </>
           )}
-          {req.type === "extension" && req.extensionDate && (
-            <div className="col-span-2">
-              <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">Extend Until</div>
-              <div className="text-gray-900">{req.extensionDate}</div>
-            </div>
-          )}
           {req.type === "extension" && (
-            <div className="col-span-2">
-              <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">License Term</div>
-              <div className="text-gray-900">{termLabel(req.termYears)}</div>
-            </div>
+            <RequestDetail label="License term">{termLabel(req.termYears)}</RequestDetail>
+          )}
+          {req.type === "extension" && req.extensionDate && (
+            <RequestDetail label="Extend until">{req.extensionDate}</RequestDetail>
           )}
           {req.type === "email_change" && req.oldEmail && (
-            <div className="col-span-2">
-              <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">Old Email</div>
-              <div className="text-gray-900 font-mono text-xs">{req.oldEmail}</div>
-            </div>
+            <RequestDetail label="Old email">{req.oldEmail}</RequestDetail>
           )}
-        </div>
+        </dl>
 
-        <div>
-          <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-1">
-            {schoolRenewal ? "School identification account(s)" : req.type === "email_change" ? "New Email" : "Email(s)"} ({emails.length})
-          </div>
-          <div className="bg-gray-50 rounded-lg p-3 font-mono text-xs space-y-0.5 max-h-48 overflow-y-auto">
-            {emails.map((e, i) => <div key={i}>{e}</div>)}
-          </div>
+        <section>
+          <h2 id="email-heading" className="mb-2 font-semibold">
+            {schoolRenewal ? "School identification accounts" : req.type === "email_change" ? "New email" : "Email addresses"} ({emails.length})
+          </h2>
+          <ul
+            aria-labelledby="email-heading"
+            tabIndex={emails.length > 4 ? 0 : undefined}
+            className="max-h-52 divide-y divide-slate-200 overflow-y-auto rounded-xl bg-slate-50 px-4 text-[15px]"
+          >
+            {emails.map((e, i) => <li key={i} className="py-2.5">{e}</li>)}
+          </ul>
           <AccountHistoryNotice items={req.history} language="en" />
           {schoolRenewal && (
-            <p className="mt-2 text-xs text-gray-600">Renew the existing school-wide license, including its current teachers. These emails identify the school license; the renewal covers the whole school.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Use these accounts to identify the existing license. Renew it for the whole school, including all current teachers.</p>
           )}
-        </div>
+        </section>
 
-        {req.channel === 'partner' && (
-          <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm">
-            <div className="font-semibold text-cyan-900">Sales partner request</div>
-            <div className="mt-1 text-cyan-800">Teacher: {req.teacherName || '—'}</div>
-            <div className="text-cyan-800">Subject: {req.subject || '—'}</div>
-          </div>
+        {req.channel === "partner" && (
+          <section className="rounded-xl bg-blue-50 p-4 text-sm leading-6 text-blue-950">
+            <h2 className="font-semibold">Sales partner request</h2>
+            <p>Teacher: {req.teacherName || "—"}</p>
+            <p>Subject: {req.subject || "—"}</p>
+          </section>
         )}
 
-
-
         {siblings.length > 0 && !done && !alreadyConfirmed && (
-          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-amber-600">📦</span>
-              <div className="text-sm font-semibold text-amber-900">{siblings.length} other pending request{siblings.length === 1 ? "" : "s"} for {displayName}</div>
-            </div>
-            <p className="text-xs text-amber-800">Select only requests whose accounts have all been processed. Billing status is preserved.</p>
-            <div className="space-y-1.5">
+          <fieldset disabled={submitting} className="min-w-0">
+            <legend className="font-semibold">{siblings.length} other pending request{siblings.length === 1 ? "" : "s"} for {displayName}</legend>
+            <p className="mt-1 mb-3 text-sm leading-6 text-slate-600">Select only requests whose accounts have all been processed. Billing status is preserved.</p>
+            <div className="space-y-2">
               {siblings.map((s) => (
-                <label key={s.id} className="flex items-start gap-2 p-2 rounded bg-white border border-amber-100 cursor-pointer hover:bg-amber-50/50">
+                <label key={s.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-blue-300 has-checked:border-blue-500 has-checked:bg-blue-50">
                   <input
                     type="checkbox"
                     checked={includeSiblings.has(s.id)}
@@ -205,42 +200,28 @@ export default function AccountConfirmPage({ params }: { params: Promise<{ token
                         return next;
                       });
                     }}
-                    className="mt-0.5 accent-amber-600"
+                    className="mt-0.5 size-5 shrink-0 accent-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                   />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-medium text-gray-700">{TYPE_LABELS[s.type] || s.type} · {s.applicantType === "individual" ? "Individual" : "School"} · {s.status}</div>
-                    <div className="text-[11px] font-mono text-gray-500 truncate">{s.emails}</div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-semibold">#{s.id} · {TYPE_LABELS[s.type] || s.type} · {s.applicantType === "individual" ? "Individual" : "School"} · {s.status}</p>
+                    <p className="text-slate-700">{s.emails}</p>
                     <AccountHistoryNotice items={s.history} language="en" />
-                    {req.channel === 'partner' && (
-                      <div className="text-[11px] text-gray-500">{s.teacherName || '—'} · {s.subject || '—'}</div>
-                    )}
+                    {req.channel === "partner" && <p className="text-slate-600">{s.teacherName || "—"} · {s.subject || "—"}</p>}
                   </div>
                 </label>
               ))}
             </div>
-          </div>
+          </fieldset>
         )}
 
-        <div className="pt-2 border-t">
-          {done || alreadyConfirmed ? (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
-              <span className="text-emerald-600 text-xl">✓</span>
-              <div>
-                <div className="font-semibold text-emerald-900">
-                  {done ? "Confirmed — Thank you!" : `Already confirmed (${req.status})`}
-                </div>
-                <div className="text-xs text-emerald-700">
-                  The admin dashboard has been updated.
-                </div>
-              </div>
-            </div>
-          ) : (
-            <Button onClick={confirm} disabled={submitting} className="w-full h-11 bg-blue-600 hover:bg-blue-700">
-              {submitting ? "Submitting..." : `✓ ${confirmActionLabel(req.type)}`}
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+        <ConfirmationAction
+          confirmed={done ? "Confirmed — Thank you!" : alreadyConfirmed && `Already confirmed (${req.status})`}
+          message="The admin dashboard has been updated."
+          onConfirm={confirm}
+          submitting={submitting}
+          label={includeSiblings.size ? `Mark ${includeSiblings.size + 1} Requests as Done` : confirmActionLabel(req.type)}
+        />
+      </article>
+    </ReviewPage>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Mail } from "lucide-react";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -34,23 +35,28 @@ function SchoolLoginForm() {
     return (
       <div className="space-y-4" role="status">
         <div className="flex items-start gap-3 rounded-xl bg-blue-50 p-4">
-          <span className="text-xl" aria-hidden>✉️</span>
+          <Mail className="size-5 shrink-0 text-primary" aria-hidden />
           <div className="text-sm text-gray-700">
             <p className="font-semibold text-gray-900">메일함을 확인해 주세요</p>
             <p className="mt-1">
-              <span className="font-medium break-all">{email}</span> 이(가) 학교 관리자로 등록된 이메일이면 로그인 링크를 보냈습니다.
+              학교 관리자로 등록된 주소라면 <span className="font-medium break-all">{email}</span> 주소로 로그인 링크를
+              보냈습니다.
             </p>
           </div>
         </div>
-        <ul className="space-y-1.5 text-xs text-gray-500">
-          <li>• 링크는 <strong className="text-gray-700">30분</strong> 동안 쓸 수 있어요.</li>
-          <li>• 로그인을 요청한 <strong className="text-gray-700">이 브라우저</strong>에서 링크를 열어 주세요.</li>
+        <ul className="space-y-1.5 text-sm text-slate-600">
+          <li>
+            • 링크는 <strong className="text-gray-700">30분</strong> 동안 쓸 수 있어요.
+          </li>
+          <li>
+            • 로그인을 요청한 <strong className="text-gray-700">이 브라우저</strong>에서 링크를 열어 주세요.
+          </li>
           <li>• 몇 분이 지나도 메일이 없으면 스팸함을 확인해 주세요.</li>
         </ul>
         <button
           type="button"
           onClick={() => setSubmitted(false)}
-          className="w-full rounded-xl border-2 border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          className="w-full rounded-xl border border-slate-300 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
         >
           다른 이메일로 다시 받기
         </button>
@@ -65,11 +71,11 @@ function SchoolLoginForm() {
           링크가 유효하지 않거나 만료되었습니다. 로그인 링크를 다시 받아 주세요.
         </p>
       )}
-      <p className="text-sm text-gray-600">
-        학교 관리자로 등록된 이메일을 입력하면 로그인 링크를 보내 드려요. 비밀번호는 필요 없습니다.
-      </p>
+      <p className="text-sm text-gray-600">등록된 이메일로 로그인 링크를 보내 드립니다.</p>
       <div className="space-y-1.5">
-        <label htmlFor="school-admin-email" className="text-sm font-semibold text-gray-800">이메일</label>
+        <label htmlFor="school-admin-email" className="text-sm font-semibold text-gray-800">
+          이메일
+        </label>
         <input
           id="school-admin-email"
           type="email"
@@ -79,7 +85,7 @@ function SchoolLoginForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="name@school.kr"
-          className="w-full h-12 rounded-xl border-2 border-gray-200 bg-white px-4 text-base text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none"
+          className="w-full h-12 rounded-xl border border-slate-300 bg-white px-4 text-base text-gray-900 placeholder:text-slate-500 focus:ring-3 focus:ring-blue-100 focus:border-blue-500 focus:outline-none"
         />
       </div>
       <button
@@ -89,8 +95,12 @@ function SchoolLoginForm() {
       >
         {loading ? "보내는 중…" : "로그인 링크 받기"}
       </button>
-      <p className="text-center text-xs text-gray-400">
-        교사 프리미엄 등록은 <Link href="/" className="font-medium text-blue-600 hover:underline">교사 등록 페이지</Link>에서 해 주세요.
+      <p className="text-center text-sm text-slate-600">
+        교사 프리미엄 등록은{" "}
+        <Link href="/" className="font-medium text-blue-600 hover:underline">
+          교사 등록 페이지
+        </Link>
+        에서 해 주세요.
       </p>
     </form>
   );
@@ -98,7 +108,7 @@ function SchoolLoginForm() {
 
 export default function SchoolLoginPage() {
   return (
-    <SchoolAuthShell title="학교 관리자 로그인" subtitle="School admin login">
+    <SchoolAuthShell title="학교 관리자 로그인">
       <Suspense fallback={null}>
         <SchoolLoginForm />
       </Suspense>

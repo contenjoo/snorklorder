@@ -8,7 +8,11 @@ import { parseEmailList, isValidEmail } from "@/lib/email-list";
 import type { AccountHistory } from "@/lib/account-history";
 import { Suspense, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { FileText } from "lucide-react";
+import {
+  ArrowUpCircle, Building2, CalendarPlus, Copy, CreditCard, FileText, Handshake, ListFilter, Mail,
+  MailOpen, Pencil, Plus, RefreshCw, Repeat2, School, Search, Send, Trash2, UserRound,
+} from "lucide-react";
+import { PageHeader, StatDivider } from "@/components/admin/ui";
 import { STATUS_CHIP } from "@/lib/status";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -56,6 +60,8 @@ const LicenseCertificateDialog = dynamic(() => import("@/components/admin/licens
 
 // 미리보기에는 실제 토큰을 넣지 않는다. 링크 줄의 존재와 위치만 확인되면 충분하다.
 const INVOICE_VIEW_PREVIEW_URL = "https://<snorkl>/invoice?k=\u2026";
+
+type SchoolMatch = { id: number; name: string; nameEn: string | null; code: string; team: string | null };
 
 interface AccountRequest {
   history?: AccountHistory[];
@@ -117,21 +123,21 @@ function fmtMD(s: string | null | undefined) {
 }
 
 const TYPES = [
-  { value: "upgrade", label: "업그레이드", icon: "⬆️" },
-  { value: "email_change", label: "이메일 변경", icon: "✉️" },
-  { value: "type_change", label: "타입 변경", icon: "🔄" },
-  { value: "extension", label: "연장", icon: "📅" },
+  { value: "upgrade", label: "업그레이드", icon: ArrowUpCircle },
+  { value: "email_change", label: "이메일 변경", icon: Mail },
+  { value: "type_change", label: "타입 변경", icon: Repeat2 },
+  { value: "extension", label: "연장", icon: CalendarPlus },
 ];
 
 const CHANNELS = [
-  { value: "company", label: "회사몰", icon: "🏢" },
-  { value: "school_store", label: "학교장터", icon: "🏫" },
-  { value: "partner", label: "협력사", icon: "🤝" },
+  { value: "company", label: "회사몰", icon: Building2 },
+  { value: "school_store", label: "학교장터", icon: School },
+  { value: "partner", label: "협력사", icon: Handshake },
 ];
 
 const APPLICANT_TYPES = [
-  { value: "school", label: "학교", icon: "🏫" },
-  { value: "individual", label: "개인", icon: "👤" },
+  { value: "school", label: "학교", icon: School },
+  { value: "individual", label: "개인", icon: UserRound },
 ];
 
 // 색은 공용 팔레트(STATUS_CHIP)로 통일 — 라벨은 정산 문맥 유지
@@ -186,16 +192,16 @@ function AccountsPageContent() {
   const [filter, setFilter] = useState(
     filterParam && STATUSES.some((s) => s.value === filterParam) ? filterParam : "all"
   );
-  const [focusHighlight, setFocusHighlight] = useState<number | null>(null);
   const focusedOnce = useRef(false);
-  const openedNewOnce = useRef(false);
   const [filterChannel, setFilterChannel] = useState("all");
   const [filterApplicant, setFilterApplicant] = useState("all");
   const [filterType, setFilterType] = useState("all");
   const [filterInvoice, setFilterInvoice] = useState("all");
   const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const [renewalLoading, setRenewalLoading] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilterCount = [filterChannel, filterApplicant, filterType, filterInvoice].filter((value) => value !== "all").length;
+  const [open, setOpen] = useState(newParam || renewSchoolId !== null);
+  const [renewalLoading, setRenewalLoading] = useState(renewSchoolId !== null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [partnerEditing, setPartnerEditing] = useState<AccountRequest[] | null>(null);
@@ -235,14 +241,16 @@ function AccountsPageContent() {
   const [fApplicant, setFApplicant] = useState("school");
   const [fBulk, setFBulk] = useState(false);
   const [fBulkText, setFBulkText] = useState("");
-  const [fType, setFType] = useState("upgrade");
+  const [fType, setFType] = useState(renewSchoolId ? "extension" : "upgrade");
   const [fSchool, setFSchool] = useState("");
   const [fSchoolEn, setFSchoolEn] = useState("");
-  const [schoolMatches, setSchoolMatches] = useState<{ id: number; name: string; nameEn: string | null; code: string; team: string | null }[]>([]);
+  const [schoolResults, setSchoolResults] = useState<{ query: string; matches: SchoolMatch[] } | null>(null);
+  const schoolLookupQuery = fApplicant === "individual" ? "" : fSchool.trim();
+  const schoolMatches = schoolResults?.query === schoolLookupQuery ? schoolResults.matches : [];
   const [showSchoolDrop, setShowSchoolDrop] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [fEmails, setFEmails] = useState("");
-  const [fAccType, setFAccType] = useState("teacher");
+  const [fAccType, setFAccType] = useState(renewSchoolId ? "school" : "teacher");
   const [fQty, setFQty] = useState(1);
   const [fOldEmail, setFOldEmail] = useState("");
   const [fFromType, setFFromType] = useState("teacher");
@@ -250,7 +258,7 @@ function AccountsPageContent() {
   const [fTermYears, setFTermYears] = useState(1);
   const [fNotes, setFNotes] = useState("");
   const [termNote, setTermNote] = useState<string | null>(null);
-  const [fNeedsInvoice, setFNeedsInvoice] = useState(defaultNeedsInvoice("upgrade"));
+  const [fNeedsInvoice, setFNeedsInvoice] = useState(() => defaultNeedsInvoice(fType));
   const [fInvNum, setFInvNum] = useState("");
   const [fInvAmt, setFInvAmt] = useState("");
   const [fInvDue, setFInvDue] = useState("");
@@ -279,55 +287,46 @@ function AccountsPageContent() {
     if (!focusId || focusedOnce.current || requests.length === 0) return;
     if (!requests.some((r) => r.id === focusId)) return;
     focusedOnce.current = true;
-    setFocusHighlight(focusId);
     requestAnimationFrame(() => {
       document.getElementById(`account-row-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   }, [requests, focusId]);
 
-  // ?new=1 이면 새 요청 다이얼로그를 자동으로 연다 (최초 1회)
+  // 연장 폼을 처음 열 때만 이전 청구 정보를 참고한다. 저장 후 재조회에서는 덮어쓰지 않는다.
   useEffect(() => {
-    if (!newParam || openedNewOnce.current) return;
-    openedNewOnce.current = true;
-    setOpen(true);
-  }, [newParam]);
-
-  useEffect(() => {
-    if (!renewSchoolId || !loaded) return;
-    let cancelled = false;
-    resetForm();
-    setFType("extension"); setFAccType("school");
-    setOpen(true); setRenewalLoading(true);
-    fetch("/api/schools")
+    if (!renewSchoolId || !loaded || !renewalLoading) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetch("/api/schools", { signal })
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok || !Array.isArray(data)) throw new Error("학교 정보를 불러오지 못했습니다.");
         const school = data.find((s: { id: number }) => s.id === renewSchoolId);
         if (!school) throw new Error("연장할 학교를 찾지 못했습니다. 학교명을 직접 입력해 주세요.");
-        if (cancelled) return;
+        if (signal.aborted) return;
         const draft = schoolRenewalDraft(school, requests);
         setFSchool(draft.schoolName); setFSchoolEn(draft.schoolNameEn);
         setFEmails(draft.emails); setFChannel(draft.channel);
       })
-      .catch((error) => { if (!cancelled) setFormError(error instanceof Error ? error.message : "학교 정보를 불러오지 못했습니다."); })
-      .finally(() => { if (!cancelled) setRenewalLoading(false); });
-    return () => { cancelled = true; };
-    // 요청을 저장한 뒤 목록이 갱신되어도 새 연장 폼을 다시 열지 않는다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renewSchoolId, loaded]);
+      .catch((error) => { if (!signal.aborted) setFormError(error instanceof Error ? error.message : "학교 정보를 불러오지 못했습니다."); })
+      .finally(() => { if (!signal.aborted) setRenewalLoading(false); });
+    return () => controller.abort();
+  }, [renewSchoolId, loaded, renewalLoading, requests]);
 
   useEffect(() => {
-    if (fApplicant === "individual") { setSchoolMatches([]); return; }
-    const q = fSchool.trim();
-    if (q.length < 2) { setSchoolMatches([]); return; }
+    if (schoolLookupQuery.length < 2) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     const handle = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/schools/search?q=${encodeURIComponent(q)}`);
-        if (res.ok) setSchoolMatches(await res.json());
+        const res = await fetch(`/api/schools/search?q=${encodeURIComponent(schoolLookupQuery)}`, { signal });
+        if (!res.ok) return;
+        const matches = await res.json();
+        if (!signal.aborted) setSchoolResults({ query: schoolLookupQuery, matches });
       } catch { /* ignore */ }
     }, 250);
-    return () => clearTimeout(handle);
-  }, [fSchool, fApplicant]);
+    return () => { clearTimeout(handle); controller.abort(); };
+  }, [schoolLookupQuery]);
 
   async function translateSchool(korean: string) {
     if (!korean.trim()) return;
@@ -1069,70 +1068,13 @@ function AccountsPageContent() {
   const settledPartnerGroups = partnerGroups.filter(([, rows]) => !partnerGroupNeedsAction(rows));
 
   return (
-    <div className="space-y-3 pb-20 md:pb-0">
-      {/* Compact header */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-lg font-bold text-slate-900">Snorkl 계정 요청 관리</h1>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span><strong className="text-slate-900 text-sm">{operationalRequests.length}</strong> 건</span>
-            <span className="text-slate-200">|</span>
-            <span><strong className="text-slate-900 text-sm">{emailCount}</strong> 명</span>
-          </div>
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:ml-auto w-full sm:w-auto">
-          <Input placeholder="검색..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full sm:w-36 h-7 text-xs" />
-          <div className="flex items-center gap-1.5">
-            <Select value={filterApplicant} onValueChange={(v) => setFilterApplicant(v ?? "all")}
-              items={{ all: "신청주체 전체", ...Object.fromEntries(APPLICANT_TYPES.map((a) => [a.value, `${a.icon} ${a.label}`])) }}>
-              <SelectTrigger className="w-28 h-7 text-[11px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">신청주체 전체</SelectItem>
-                {APPLICANT_TYPES.map((a) => <SelectItem key={a.value} value={a.value}>{a.icon} {a.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={filterChannel} onValueChange={(v) => setFilterChannel(v ?? "all")}
-              items={{ all: "구매처 전체", ...Object.fromEntries(CHANNELS.map((c) => [c.value, `${c.icon} ${c.label}`])) }}>
-              <SelectTrigger className="w-28 h-7 text-[11px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">구매처 전체</SelectItem>
-                {CHANNELS.map((c) => <SelectItem key={c.value} value={c.value}>{c.icon} {c.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={filterType} onValueChange={(v) => setFilterType(v ?? "all")}
-              items={{ all: "유형 전체", ...Object.fromEntries(TYPES.map((t) => [t.value, `${t.icon} ${t.label}`])) }}>
-              <SelectTrigger className="w-28 h-7 text-[11px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">유형 전체</SelectItem>
-                {TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.icon} {t.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={filterInvoice} onValueChange={(v) => setFilterInvoice(v ?? "all")}
-              items={{ all: "인보이스 전체", 필요: "💳 필요", 불필요: "— 불필요" }}>
-              <SelectTrigger className="w-28 h-7 text-[11px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">인보이스 전체</SelectItem>
-                <SelectItem value="필요">💳 필요</SelectItem>
-                <SelectItem value="불필요">— 불필요</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={syncBillingMail}
-              disabled={billingSyncing}
-              title="Jon 처리 완료 · Cailie 인보이스 · QuickBooks 결제 확인을 읽어 반영"
-              className="h-7 text-xs whitespace-nowrap border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-            >
-              {billingSyncing ? "⏳ 동기화 중…" : "📥 메일 동기화"}
-            </Button>
-            <a href="/admin/processing-mail" className="text-xs underline whitespace-nowrap">처리 메일 검토</a>
-            <SchoolStoreLinkDialog />
+    <div className="space-y-3">
+      <PageHeader title="계정 요청 관리" actions={
             <Dialog open={open} onOpenChange={(v) => { if (saving || renewalLoading) return; setOpen(v); if (!v) resetForm(); }}>
-              <DialogTrigger className="inline-flex items-center justify-center rounded-md text-xs font-semibold bg-slate-900 text-white h-7 px-3 hover:bg-slate-800 cursor-pointer whitespace-nowrap">
-                + 새 요청
+              <DialogTrigger className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">
+                <Plus aria-hidden className="size-4" /> 새 요청
               </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-lg max-h-[88dvh] overflow-y-auto">
               {confirmationDialog}
               <DialogHeader>
                 <DialogTitle>{editing ? "요청 수정" : fType === "extension" && fAccType === "school" ? "학교 단체 연장 신청" : "새 요청"}</DialogTitle>
@@ -1147,37 +1089,37 @@ function AccountsPageContent() {
                 )}
                 <div className="flex gap-1">
                   {APPLICANT_TYPES.map((a) => (
-                    <button key={a.value} onClick={() => { setFApplicant(a.value); if (a.value !== "individual") setFBulk(false); else if (fAccType === "school") setFAccType("teacher"); }}
-                      className={`flex-1 py-2 rounded-lg text-xs text-center transition-colors ${fApplicant === a.value ? "bg-purple-100 ring-1 ring-purple-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
-                      {a.icon} {a.label}
+                    <button key={a.value} aria-pressed={fApplicant === a.value} onClick={() => { setFApplicant(a.value); if (a.value !== "individual") setFBulk(false); else if (fAccType === "school") setFAccType("teacher"); }}
+                      className={`flex-1 py-2 rounded-lg text-xs text-center transition-colors ${fApplicant === a.value ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
+                      <a.icon aria-hidden className="mr-1 inline size-4" />{a.label}
                     </button>
                   ))}
                 </div>
                 {!editing && fApplicant === "individual" && (
                   <div className="flex gap-1">
                     <button onClick={() => setFBulk(false)}
-                      className={`flex-1 py-1.5 rounded-lg text-xs text-center transition-colors ${!fBulk ? "bg-indigo-100 ring-1 ring-indigo-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
-                      👤 한 명
+                      className={`flex-1 py-1.5 rounded-lg text-xs text-center transition-colors ${!fBulk ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
+                      한 명
                     </button>
                     <button onClick={() => setFBulk(true)}
-                      className={`flex-1 py-1.5 rounded-lg text-xs text-center transition-colors ${fBulk ? "bg-indigo-100 ring-1 ring-indigo-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
-                      👥 여러 명 일괄
+                      className={`flex-1 py-1.5 rounded-lg text-xs text-center transition-colors ${fBulk ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
+                      여러 명 일괄
                     </button>
                   </div>
                 )}
-                <div className="flex gap-1">
+                <div className="grid grid-cols-3 gap-1">
                   {CHANNELS.map((c) => (
-                    <button key={c.value} onClick={() => setFChannel(c.value)}
-                      className={`flex-1 py-2 rounded-lg text-xs text-center transition-colors ${fChannel === c.value ? "bg-indigo-100 ring-1 ring-indigo-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
-                      {c.icon} {c.label}
+                    <button key={c.value} aria-pressed={fChannel === c.value} onClick={() => setFChannel(c.value)}
+                      className={`flex-1 py-2 rounded-lg text-xs text-center transition-colors ${fChannel === c.value ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
+                      <c.icon aria-hidden className="mr-1 inline size-4" />{c.label}
                     </button>
                   ))}
                 </div>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
                   {TYPES.map((t) => (
-                    <button key={t.value} onClick={() => selectType(t.value)}
-                      className={`p-2 rounded-lg text-xs text-center transition-colors ${fType === t.value ? "bg-blue-100 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
-                      {t.icon}<br />{t.label}
+                    <button key={t.value} aria-pressed={fType === t.value} onClick={() => selectType(t.value)}
+                      className={`p-2 rounded-lg text-xs text-center transition-colors ${fType === t.value ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
+                      <t.icon aria-hidden className="mx-auto mb-1 size-4" />{t.label}
                     </button>
                   ))}
                 </div>
@@ -1187,7 +1129,7 @@ function AccountsPageContent() {
                     <Textarea value={fBulkText} onChange={(e) => setFBulkText(e.target.value)}
                       placeholder={"한 줄에 한 명씩:\n홍길동, gil@example.com\n김철수 chul@example.com\nsimple@example.com  (이름 생략 시 이메일 앞부분 사용)"}
                       rows={8} className="text-xs font-mono" />
-                    <div className="text-[10px] text-slate-400">
+                    <div className="text-xs text-slate-500">
                       {parseBulk(fBulkText).length}명 인식됨 — 저장 시 각각 별도 요청으로 생성됩니다
                     </div>
                     {(fType === "upgrade" || fType === "extension") && (
@@ -1226,7 +1168,7 @@ function AccountsPageContent() {
                               className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-xs"
                             >
                               <div className="font-medium text-slate-900">{s.name}</div>
-                              {s.nameEn && <div className="text-[10px] text-slate-400">{s.nameEn}{s.team ? ` · ${s.team}` : ""}</div>}
+                              {s.nameEn && <div className="text-xs text-slate-500">{s.nameEn}{s.team ? ` · ${s.team}` : ""}</div>}
                             </button>
                           ))}
                         </div>
@@ -1276,7 +1218,7 @@ function AccountsPageContent() {
                   <div className="flex gap-2">
                     {["teacher", "student"].map((t) => (
                       <button key={t} onClick={() => setFFromType(t)}
-                        className={`flex-1 py-2 rounded text-xs ${fFromType === t ? "bg-blue-100 ring-1 ring-blue-400 font-semibold" : "bg-slate-50"}`}>
+                        className={`flex-1 py-2 rounded text-xs ${fFromType === t ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50"}`}>
                         {t === "teacher" ? "교사 → 학생" : "학생 → 교사"}
                       </button>
                     ))}
@@ -1300,13 +1242,13 @@ function AccountsPageContent() {
                           role="radio"
                           aria-checked={fTermYears === years}
                           onClick={() => setFTermYears(years)}
-                          className={`py-1.5 rounded-lg text-xs transition-colors ${fTermYears === years ? "bg-blue-100 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100 text-slate-500"}`}
+                          className={`py-1.5 rounded-lg text-xs transition-colors ${fTermYears === years ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100 text-slate-500"}`}
                         >
                           {years}년
                         </button>
                       ))}
                     </div>
-                    <div className="text-[10px] text-slate-400">청구 메일에 &quot;{fTermYears}-year license&quot;로 표시됩니다</div>
+                    <div className="text-xs text-slate-500">청구 메일에 &quot;{fTermYears}-year license&quot;로 표시됩니다</div>
                   </div>
                 )}
                 <div className="space-y-1">
@@ -1331,25 +1273,25 @@ function AccountsPageContent() {
                     type="button"
                     aria-pressed={fNeedsInvoice}
                     onClick={() => setFNeedsInvoice((v) => !v)}
-                    className={`w-full flex items-center justify-between py-2 px-3 rounded-lg text-xs transition-colors ${fNeedsInvoice ? "bg-blue-100 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100 text-slate-500"}`}
+                    className={`w-full flex items-center justify-between py-2 px-3 rounded-lg text-xs transition-colors ${fNeedsInvoice ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100 text-slate-500"}`}
                   >
-                    <span>💳 인보이스 필요</span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${fNeedsInvoice ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-500"}`}>
+                    <span>인보이스 필요</span>
+                    <span className={`text-xs px-1.5 py-0.5 rounded-full ${fNeedsInvoice ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-500"}`}>
                       {fNeedsInvoice ? "ON" : "OFF"}
                     </span>
                   </button>
-                  <div className="text-[10px] text-slate-400">켜면 Jon 발송 성공 후 현재 통합 청구 주기에 편입됩니다</div>
+                  <div className="text-xs text-slate-500">켜면 Jon 발송 성공 후 현재 통합 청구 주기에 편입됩니다</div>
                 </div>
                 {editing && (
                   <details className="border rounded-lg p-3">
-                    <summary className="text-xs font-medium cursor-pointer">💳 인보이스/결제 정보</summary>
+                    <summary className="text-xs font-medium cursor-pointer">인보이스·결제 정보</summary>
                     <div className="grid grid-cols-2 gap-2 mt-2">
-                      <div className="space-y-1"><Label className="text-[10px]">인보이스 #</Label><Input value={fInvNum} onChange={(e) => setFInvNum(e.target.value)} className="h-7 text-xs" /></div>
-                      <div className="space-y-1"><Label className="text-[10px]">금액</Label><Input value={fInvAmt} onChange={(e) => setFInvAmt(e.target.value)} placeholder="$80.00" className="h-7 text-xs" /></div>
-                      <div className="space-y-1"><Label className="text-[10px]">결제 기한</Label><Input type="date" value={fInvDue} onChange={(e) => setFInvDue(e.target.value)} className="h-7 text-xs" /></div>
-                      <div className="space-y-1"><Label className="text-[10px]">결제 링크</Label><Input value={fPayLink} onChange={(e) => setFPayLink(e.target.value)} className="h-7 text-xs" /></div>
-                      <div className="space-y-1"><Label className="text-[10px]">결제일</Label><Input type="date" value={fPayDate} onChange={(e) => setFPayDate(e.target.value)} className="h-7 text-xs" /></div>
-                      <div className="space-y-1"><Label className="text-[10px]">결제 방법</Label><Input value={fPayMethod} onChange={(e) => setFPayMethod(e.target.value)} placeholder="MasterCard ••1234" className="h-7 text-xs" /></div>
+                      <div className="space-y-1"><Label className="text-xs">인보이스 #</Label><Input value={fInvNum} onChange={(e) => setFInvNum(e.target.value)} className="h-7 text-xs" /></div>
+                      <div className="space-y-1"><Label className="text-xs">금액</Label><Input value={fInvAmt} onChange={(e) => setFInvAmt(e.target.value)} placeholder="$80.00" className="h-7 text-xs" /></div>
+                      <div className="space-y-1"><Label className="text-xs">결제 기한</Label><Input type="date" value={fInvDue} onChange={(e) => setFInvDue(e.target.value)} className="h-7 text-xs" /></div>
+                      <div className="space-y-1"><Label className="text-xs">결제 링크</Label><Input value={fPayLink} onChange={(e) => setFPayLink(e.target.value)} className="h-7 text-xs" /></div>
+                      <div className="space-y-1"><Label className="text-xs">결제일</Label><Input type="date" value={fPayDate} onChange={(e) => setFPayDate(e.target.value)} className="h-7 text-xs" /></div>
+                      <div className="space-y-1"><Label className="text-xs">결제 방법</Label><Input value={fPayMethod} onChange={(e) => setFPayMethod(e.target.value)} placeholder="MasterCard ••1234" className="h-7 text-xs" /></div>
                     </div>
                   </details>
                 )}
@@ -1358,15 +1300,35 @@ function AccountsPageContent() {
               </div>
             </DialogContent>
             </Dialog>
-          </div>
-        </div>
+      }>
+        <span><strong>{operationalRequests.length}</strong>건</span>
+        <StatDivider />
+        <span><strong>{emailCount}</strong>명</span>
+      </PageHeader>
+
+      <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2 max-sm:[&>*]:justify-center max-sm:[&>*:first-child]:col-span-full">
+        <SchoolStoreLinkDialog />
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={syncBillingMail}
+          disabled={billingSyncing}
+          title="Jon 처리 완료 · Cailie 인보이스 · QuickBooks 결제 확인을 읽어 반영"
+          className="h-10 rounded-lg bg-white px-3 text-xs font-medium text-slate-700"
+        >
+          <RefreshCw aria-hidden className={billingSyncing ? "motion-safe:animate-spin" : ""} />
+          {billingSyncing ? "동기화 중…" : "메일 동기화"}
+        </Button>
+        <a href="/admin/processing-mail" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">
+          <MailOpen aria-hidden className="size-3.5" /> 처리 메일 검토
+        </a>
       </div>
 
       <BillingCyclePanel onMessage={setSendMsg} />
 
       {/* 묶음 발송 액션 바 */}
       {selectedIds.size > 0 && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200">
           <span className="text-sm font-medium text-blue-900">{selectedIds.size}건 선택됨</span>
           <Button
             size="sm"
@@ -1375,14 +1337,14 @@ function AccountsPageContent() {
             className="bg-blue-600 hover:bg-blue-700 text-xs"
           >
             {selectionHasLegacyMarketAudit
-              ? "⛔ 구 Market 주문 수동 감사 필요"
+              ? "구 Market 주문 수동 감사 필요"
               : selectionNeedsDeliveryReview
-              ? "⛔ 보낸편지함 확인"
+              ? "보낸편지함 확인"
               : selectionHasLegacyDelivery
-                ? "⛔ 기존 발송 완료/중복 발송 차단"
+                ? "기존 발송 완료/중복 발송 차단"
               : selectionIsInvoiceRetry
                 ? "↻ 인보이스 재시도 미리보기"
-                : "📧 묶음 발송 미리보기"}
+                : "묶음 발송 미리보기"}
           </Button>
           <Button
             size="sm"
@@ -1390,7 +1352,7 @@ function AccountsPageContent() {
             onClick={() => setInvBulkOpen(true)}
             className="text-xs border-emerald-300 text-emerald-800 hover:bg-emerald-50"
           >
-            🧾 인보이스 번호 입력
+            인보이스 번호 입력
           </Button>
           <button onClick={clearSelection} className="text-xs text-blue-700 hover:text-blue-900 underline">선택 해제</button>
         </div>
@@ -1471,19 +1433,78 @@ function AccountsPageContent() {
         </div>
       )}
 
-      {/* Status filter pills */}
-      <div className="flex gap-1 flex-wrap">
-        <button onClick={() => setFilter("all")}
-          className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${filter === "all" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>
-          전체 {operationalRequests.length}
-        </button>
-        {statusCounts.map((s) => (
-          <button key={s.value} onClick={() => setFilter(filter === s.value ? "all" : s.value)}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${filter === s.value ? "bg-slate-900 text-white" : s.color}`}>
-            {s.label} {s.count}
+      <section className="space-y-3 rounded-2xl border bg-white p-3 sm:p-4" aria-label="계정 요청 검색 및 필터">
+        <div className="flex flex-wrap gap-2 lg:flex-nowrap">
+          <div className="relative min-w-0 flex-1">
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
+            <Input aria-label="학교명 또는 이메일 검색" placeholder="학교명 또는 이메일 검색" value={search} onChange={(e) => setSearch(e.target.value)} className="h-10 w-full pl-9 text-sm" />
+          </div>
+          <button type="button" aria-expanded={filtersOpen} aria-controls="request-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium aria-expanded:bg-blue-50 sm:hidden">
+            <ListFilter aria-hidden className="size-4" /> 필터{activeFilterCount > 0 ? ` ${activeFilterCount}` : ""}
           </button>
-        ))}
-      </div>
+          <div id="request-filters" className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 gap-2 sm:grid sm:grid-cols-4 lg:w-[32rem] xl:w-[36rem]`}>
+            <Select value={filterApplicant} onValueChange={(v) => setFilterApplicant(v ?? "all")}
+              items={{ all: "신청주체 전체", ...Object.fromEntries(APPLICANT_TYPES.map((a) => [a.value, a.label])) }}>
+              <SelectTrigger aria-label="신청 주체" className="w-full min-w-0 bg-white text-xs data-[size=default]:h-10 [&_[data-slot=select-value]]:truncate"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">신청주체 전체</SelectItem>
+                {APPLICANT_TYPES.map((a) => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={filterChannel} onValueChange={(v) => setFilterChannel(v ?? "all")}
+              items={{ all: "구매처 전체", ...Object.fromEntries(CHANNELS.map((c) => [c.value, c.label])) }}>
+              <SelectTrigger aria-label="구매처" className="w-full min-w-0 bg-white text-xs data-[size=default]:h-10 [&_[data-slot=select-value]]:truncate"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">구매처 전체</SelectItem>
+                {CHANNELS.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={filterType} onValueChange={(v) => setFilterType(v ?? "all")}
+              items={{ all: "유형 전체", ...Object.fromEntries(TYPES.map((t) => [t.value, t.label])) }}>
+              <SelectTrigger aria-label="요청 유형" className="w-full min-w-0 bg-white text-xs data-[size=default]:h-10 [&_[data-slot=select-value]]:truncate"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">유형 전체</SelectItem>
+                {TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={filterInvoice} onValueChange={(v) => setFilterInvoice(v ?? "all")}
+              items={{ all: "인보이스 전체", 필요: "필요", 불필요: "불필요" }}>
+              <SelectTrigger aria-label="인보이스 필요 여부" className="w-full min-w-0 bg-white text-xs data-[size=default]:h-10 [&_[data-slot=select-value]]:truncate"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">인보이스 전체</SelectItem>
+                <SelectItem value="필요">필요</SelectItem>
+                <SelectItem value="불필요">불필요</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <div role="group" aria-label="진행 상태" className="flex flex-wrap items-center gap-1.5 border-t pt-3">
+          <button onClick={() => setFilter("all")} aria-pressed={filter === "all"}
+            className="min-h-9 rounded-lg px-2.5 text-xs font-semibold text-slate-600 hover:bg-blue-50 aria-pressed:bg-ink aria-pressed:text-white">
+            전체 {operationalRequests.length}
+          </button>
+          {statusCounts.map((s) => (
+            <button key={s.value} onClick={() => setFilter(filter === s.value ? "all" : s.value)} aria-pressed={filter === s.value}
+              className="min-h-9 rounded-lg px-2.5 text-xs font-medium text-slate-600 hover:bg-blue-50 aria-pressed:bg-ink aria-pressed:text-white">
+              {s.label} <strong className="ml-0.5 tabular-nums">{s.count}</strong>
+            </button>
+          ))}
+          {(search || activeFilterCount > 0 || filter !== "all") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch(""); setFilter("all"); setFilterApplicant("all");
+                setFilterChannel("all"); setFilterType("all"); setFilterInvoice("all");
+              }}
+              className="ml-auto min-h-9 px-2 text-xs font-medium text-blue-700 hover:underline"
+            >
+              검색·필터 초기화
+            </button>
+          )}
+        </div>
+      </section>
 
       {partnerGroups.length > 0 && (
         <section className="rounded-xl border border-cyan-200 bg-cyan-50/50 p-3 space-y-2" aria-labelledby="partner-request-groups">
@@ -1547,7 +1568,7 @@ function AccountsPageContent() {
                   <div className="text-xs font-semibold text-slate-900">{rows[0]?.schoolName} · {rows.length}명</div>
                   {rows[0]?.schoolNameEn && <div className="text-[11px] text-slate-500">{rows[0].schoolNameEn}</div>}
                   <div className="mt-1 text-[11px] text-slate-500 truncate">{rows.map((row) => `${row.teacherName || "—"} (${row.subject || "—"})`).join(", ")}</div>
-                  <div className="mt-1 font-mono text-[9px] text-slate-400">{requestId}</div>
+                  <div className="mt-1 font-mono text-[11px] text-slate-500 break-all">{requestId}</div>
                 </div>
                 <Button size="sm" variant="outline" disabled={sending} onClick={() => openPartnerOrder(requestId)}>주문 수정·삭제</Button>
                 <Button
@@ -1576,7 +1597,7 @@ function AccountsPageContent() {
                       {rows.filter((row) => row.confirmedAt).map((row) => {
                         const selectable = !row.partnerNotificationSentAt && !row.partnerNotificationOperationId;
                         return (
-                          <li key={row.id} className="flex items-center gap-2 text-[11px] text-slate-700">
+                          <li key={row.id} className="flex flex-wrap items-center gap-2 text-xs text-slate-700 [overflow-wrap:anywhere]">
                             <input
                               type="checkbox"
                               aria-label={`${row.teacherName || row.emails} 협력사 안내 선택`}
@@ -1611,7 +1632,7 @@ function AccountsPageContent() {
               </summary>
               <ul className="divide-y divide-cyan-50 border-t border-cyan-100">
                 {settledPartnerGroups.map(([requestId, rows]) => (
-                  <li key={requestId} className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-slate-600">
+                  <li key={requestId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs text-slate-600">
                     <span className="font-medium text-slate-800">{rows[0]?.schoolName}</span>
                     <span className="text-slate-400">{rows[0]?.schoolNameEn}</span>
                     <span>· {rows.length}명</span>
@@ -1630,7 +1651,7 @@ function AccountsPageContent() {
       {/* Request list */}
       <div className="bg-white rounded-xl border overflow-hidden">
         {/* Desktop header */}
-        <div className="hidden md:grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto] gap-2 px-3 py-1.5 bg-slate-50 border-b text-[10px] text-slate-400 font-medium uppercase tracking-wider">
+        <div className="hidden lg:grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto_auto] items-center gap-2 px-4 py-3 bg-slate-50 border-b text-xs text-slate-600 font-semibold">
           <span className="w-4">
             <input
               type="checkbox"
@@ -1645,9 +1666,9 @@ function AccountsPageContent() {
           <span className="w-5"></span>
           <span>학교 / 이메일</span>
           <span className="w-16 text-center">날짜</span>
-          <span className="w-20 text-center">상태</span>
+          <span className="w-24 text-center">상태</span>
           <span className="w-24 text-center">결제</span>
-          <span className="w-28 text-right">액션</span>
+          <span className="w-48 text-right">관리</span>
         </div>
 
         {filtered.map((r) => {
@@ -1665,10 +1686,10 @@ function AccountsPageContent() {
             <div
               key={r.id}
               id={`account-row-${r.id}`}
-              className={`border-b last:border-b-0 hover:bg-slate-50/50 ${focusHighlight === r.id ? "bg-yellow-50 ring-2 ring-inset ring-amber-300" : ""}`}
+              className={`border-b last:border-b-0 hover:bg-slate-50/50 ${focusId === r.id ? "bg-yellow-50 ring-2 ring-inset ring-amber-300" : ""}`}
             >
               {/* Desktop row */}
-              <div className={`hidden md:grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto] gap-2 px-3 py-2 items-center ${selectedIds.has(r.id) ? "bg-blue-50/40" : ""}`}>
+              <div className={`hidden lg:grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto_auto] gap-2 px-4 py-3 items-center ${selectedIds.has(r.id) ? "bg-blue-50/40" : ""}`}>
                 <span className="w-4 flex items-center justify-center">
                   <input
                     type="checkbox"
@@ -1683,49 +1704,49 @@ function AccountsPageContent() {
                         : undefined}
                   />
                 </span>
-                <span className="text-sm w-5 text-center" title={typeInfo?.label}>{typeInfo?.icon}</span>
+                <span className="w-5 text-slate-600" title={typeInfo?.label}>{typeInfo && <typeInfo.icon aria-label={typeInfo.label} className="size-4" />}</span>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium text-sm text-slate-900 truncate">{r.schoolName}</span>
-                    {r.schoolNameEn && <span className="text-[10px] text-slate-400 truncate hidden lg:inline">({r.schoolNameEn})</span>}
+                    {r.schoolNameEn && <span className="text-xs text-slate-500 truncate hidden xl:inline">({r.schoolNameEn})</span>}
                     {(r.applicantType || "school") === "individual" && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">개인</span>
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">개인</span>
                     )}
                     {(r.channel || "company") === "school_store" && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">학교장터</span>
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">학교장터</span>
                     )}
                     {(r.channel || "company") === "partner" && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 font-semibold">협력사</span>
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 font-semibold">협력사</span>
                     )}
                     {r.needsInvoice && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium" title="인보이스 필요 — Cailie CC">💳</span>
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium" title="인보이스 필요 — Cailie CC"><CreditCard aria-label="인보이스 필요" className="inline size-3.5" /></span>
                     )}
                     {r.termYears === 2 && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-semibold" title="2년 결제">2년</span>
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-semibold" title="2년 결제">2년</span>
                     )}
                     {getAccountEmailDeliveryState(r) === "invoice_retry" && !r.invoiceEmailLastError && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700" title="본사 요청 등록 완료 · 통합 청구 편입 확인 필요">통합 청구 확인</span>
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700" title="본사 요청 등록 완료 · 통합 청구 편입 확인 필요">통합 청구 확인</span>
                     )}
                     {needsInvoiceRetry(r) && (
                       <span
-                        className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold"
+                        className="text-[11px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold"
                         title={r.invoiceEmailLastError || "Jon 발송 완료 · Cailie 인보이스 재시도 필요"}
-                      >⚠ 인보이스 재시도</span>
+                      >인보이스 재시도</span>
                     )}
                     {needsDeliveryReview(r) && (
                       <span
-                        className="text-[9px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold"
+                        className="text-[11px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold"
                         title="발송 결과 불확실 — Gmail 보낸편지함을 확인하기 전 자동 재시도 금지"
-                      >⛔ 보낸편지함 확인</span>
+                      >보낸편지함 확인</span>
                     )}
                     {legacyDeliveryComplete && (
                       <span
-                        className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold"
+                        className="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold"
                         title="0016 이전 처리 완료 건 — 중복 발송 차단"
-                      >⛔ 기존 발송 완료</span>
+                      >기존 발송 완료</span>
                     )}
                     {marketManaged && (
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${
+                      <span className={`text-[11px] px-1.5 py-0.5 rounded-full font-semibold ${
                         marketVoidFenced ? "bg-rose-100 text-rose-800" : "bg-cyan-100 text-cyan-800"
                       }`}>
                         {r.marketVoidState === "voided" ? "Market 취소됨" : r.marketVoidState === "prepared" ? "Market 취소 준비" : "Market 서버 발송"}
@@ -1733,30 +1754,30 @@ function AccountsPageContent() {
                     )}
                     {legacyMarketAudit && (
                       <span
-                        className="text-[9px] px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-800 font-semibold"
+                        className="text-[11px] px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-800 font-semibold"
                         title="메일·복사·묶음·수정·삭제·상태 변경을 금지한 감사 전용 행"
-                      >⛔ 구 Market 주문 수동 감사 필요</span>
+                      >구 Market 주문 수동 감사 필요</span>
                     )}
-                    <span className="text-[10px] text-slate-400">{emails.length > 1 ? `${emails.length}명` : ""}</span>
+                    <span className="text-xs text-slate-500">{emails.length > 1 ? `${emails.length}명` : ""}</span>
                   </div>
-                  <div className="text-[11px] font-mono text-slate-500 truncate">
+                  <div className="mt-1 text-xs text-slate-600 truncate">
                     {emails.length <= 2 ? emails.join(", ") : `${emails[0]} +${emails.length - 1}`}
                   </div>
                   <AccountHistoryNotice items={r.history} />
                   {r.channel === 'partner' && (
-                    <div className="text-[10px] text-cyan-800 truncate">
+                    <div className="text-xs text-cyan-800 truncate">
                       {r.teacherName || '—'} · {r.subject || '—'}
                     </div>
                   )}
                 </div>
-                <div className="w-16 text-center text-[10px] leading-tight" title={`신청: ${r.createdAt || "—"}\n완료: ${r.confirmedAt || "—"}`}>
+                <div className="w-16 text-center text-xs leading-tight" title={`신청: ${r.createdAt || "—"}\n완료: ${r.confirmedAt || "—"}`}>
                   <div className="text-slate-600">{fmtMD(r.createdAt)}</div>
                   {processingReviewReason(r) && <div className="text-amber-700" title={processingReviewReason(r) || ""}>확인 필요</div>}
                   <div className={r.confirmedAt ? "text-emerald-600" : "text-slate-300"}>{fmtMD(r.confirmedAt)}</div>
                 </div>
-                <div className="w-20">
-                  <select value={r.status} onChange={(e) => updateStatus(r.id, e.target.value)} disabled={marketVoidFenced || legacyMarketAudit}
-                    className={`w-full text-[10px] font-medium rounded-full px-2 py-0.5 border-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${statusInfo?.color || "bg-slate-100"}`}>
+                <div className="w-24">
+                  <select aria-label={`${r.schoolName} 처리 상태`} value={r.status} onChange={(e) => updateStatus(r.id, e.target.value)} disabled={marketVoidFenced || legacyMarketAudit}
+                    className={`w-full min-h-8 max-lg:min-h-10 text-xs font-medium rounded-lg px-2 py-1 border-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${statusInfo?.color || "bg-slate-100"}`}>
                     {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                   </select>
                 </div>
@@ -1766,49 +1787,50 @@ function AccountsPageContent() {
                       <span className="font-semibold text-slate-700">{r.invoiceAmount}</span>
                       {r.paymentDate && <span className="text-emerald-600 ml-1">✓</span>}
                     </div>
-                  ) : <span className="text-[10px] text-slate-300">—</span>}
-                  {r.invoiceNumber && <div className="text-[9px] text-slate-400">{r.invoiceNumber}</div>}
-                  {dday && <span className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full mt-0.5 ${dday.cls}`} title={`결제 기한: ${r.invoiceDueDate}`}>{dday.label}</span>}
+                  ) : <span className="text-xs text-slate-300">—</span>}
+                  {r.invoiceNumber && <div className="text-[11px] text-slate-500">{r.invoiceNumber}</div>}
+                  {dday && <span className={`inline-block text-[11px] font-bold px-1.5 py-0.5 rounded-full mt-0.5 ${dday.cls}`} title={`결제 기한: ${r.invoiceDueDate}`}>{dday.label}</span>}
                 </div>
-                <div className="w-28 flex items-center justify-end gap-0.5">
+                <div className="w-48 flex items-center justify-end">
                   {legacyMarketAudit ? (
                     <span
-                      className="h-7 px-2 rounded text-[10px] font-semibold bg-orange-50 text-orange-800 inline-flex items-center"
+                      className="h-7 px-2 rounded text-xs font-semibold bg-orange-50 text-orange-800 inline-flex items-center"
                       title="구 Market 주문은 자동 처리하지 않고 수동 감사만 허용"
                     >수동 감사</span>
                   ) : marketManaged && r.channel === "partner" ? (
-                    <span className="h-7 px-2 rounded text-[10px] font-semibold bg-cyan-50 text-cyan-700 inline-flex items-center">위 묶음에서 발송</span>
+                    <span className="h-7 px-2 rounded text-xs font-semibold bg-cyan-50 text-cyan-700 inline-flex items-center">위 묶음에서 발송</span>
                   ) : marketManaged ? (
                     <button
                       onClick={() => needsInvoiceRetry(r) ? retryInvoiceOnly(r) : sendToJon(r)}
                       disabled={sending || marketVoidFenced || deliveryState === "complete" || deliveryState === "legacy_complete" || needsDeliveryReview(r)}
-                      className="h-7 px-2 rounded text-[10px] font-semibold bg-cyan-50 text-cyan-700 hover:bg-cyan-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="h-7 px-2 rounded text-xs font-semibold bg-cyan-50 text-cyan-700 hover:bg-cyan-100 disabled:opacity-40 disabled:cursor-not-allowed"
                       title="미리보기·mailto·복사 없이 DB fence를 선점한 서버 발송"
                     >서버 발송</button>
                   ) : (
                     <>
-                      <button onClick={() => setEmailPreview(r)} className="w-7 h-7 rounded flex items-center justify-center text-sm hover:bg-blue-50 text-slate-400 hover:text-blue-600" title="미리보기" aria-label={`${r.schoolName} 메일 미리보기`}>📧</button>
+                      <button onClick={() => setEmailPreview(r)} className="size-8 rounded-lg flex items-center justify-center text-sm hover:bg-blue-50 text-slate-600 hover:text-blue-600" title="미리보기" aria-label={`${r.schoolName} 메일 미리보기`}><Mail aria-hidden className="size-4" /></button>
                       <button
+                        aria-label={`${r.schoolName} Gmail 열기`}
                         onClick={() => openGmail(r)}
                         disabled={deliveryState !== "ready"}
-                        className="w-7 h-7 rounded flex items-center justify-center text-sm hover:bg-slate-100 text-slate-400 hover:text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="size-8 rounded-lg flex items-center justify-center text-sm hover:bg-slate-100 text-slate-500 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed"
                         title={legacyDeliveryComplete
                           ? "기존 발송 완료/중복 발송 차단"
                           : deliveryState !== "ready"
                             ? "Jon 처리 메일 발송 완료/확인 필요 — 중복 발송 차단"
                             : "Gmail"}
-                      >📨</button>
-                      <button onClick={() => copyEmail(r)} className="w-7 h-7 rounded flex items-center justify-center text-sm hover:bg-slate-100 text-slate-400 hover:text-slate-600" title="복사" aria-label={`${r.schoolName} 메일 복사`}>📋</button>
+                      ><Send aria-hidden className="size-4" /></button>
+                      <button onClick={() => copyEmail(r)} className="size-8 rounded-lg flex items-center justify-center text-sm hover:bg-slate-100 text-slate-500 hover:text-slate-900" title="복사" aria-label={`${r.schoolName} 메일 복사`}><Copy aria-hidden className="size-4" /></button>
                     </>
                   )}
-                  <button onClick={() => setCertificateRequest(r)} disabled={marketVoidFenced || legacyMarketAudit} className="w-7 h-7 rounded flex items-center justify-center text-slate-500 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-30 disabled:cursor-not-allowed" title="라이선스 확인서 발급" aria-label={`${r.schoolName} 라이선스 확인서 발급`}><FileText className="w-4 h-4" /></button>
-                  <button onClick={() => openEdit(r)} disabled={marketVoidFenced || legacyMarketAudit} className="w-7 h-7 rounded flex items-center justify-center text-sm hover:bg-slate-100 text-slate-400 hover:text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed" title={legacyMarketAudit ? "구 Market 감사 원본 수정 금지" : "수정"}>✎</button>
-                  {!marketManaged && !legacyMarketAudit && <button onClick={() => deleteRequest(r.id)} className="w-7 h-7 rounded flex items-center justify-center text-sm hover:bg-red-50 text-slate-300 hover:text-red-500" title="삭제" aria-label={`${r.schoolName} 요청 삭제`}>✕</button>}
+                  <button onClick={() => setCertificateRequest(r)} disabled={marketVoidFenced || legacyMarketAudit} className="size-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-30 disabled:cursor-not-allowed" title="라이선스 확인서 발급" aria-label={`${r.schoolName} 라이선스 확인서 발급`}><FileText className="w-4 h-4" /></button>
+                  <button aria-label={`${r.schoolName} 요청 수정`} onClick={() => openEdit(r)} disabled={marketVoidFenced || legacyMarketAudit} className="size-8 rounded-lg flex items-center justify-center text-sm hover:bg-slate-100 text-slate-500 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed" title={legacyMarketAudit ? "구 Market 감사 원본 수정 금지" : "수정"}><Pencil aria-hidden className="size-4" /></button>
+                  {!marketManaged && !legacyMarketAudit && <button onClick={() => deleteRequest(r.id)} className="size-8 rounded-lg flex items-center justify-center text-sm hover:bg-red-50 text-slate-500 hover:text-red-600" title="삭제" aria-label={`${r.schoolName} 요청 삭제`}><Trash2 aria-hidden className="size-4" /></button>}
                 </div>
               </div>
 
               {/* Mobile row */}
-              <div className={`md:hidden px-3 py-2.5 ${selectedIds.has(r.id) ? "bg-blue-50/40" : ""}`}>
+              <div className={`lg:hidden px-3.5 py-4 ${selectedIds.has(r.id) ? "bg-blue-50/40" : ""}`}>
                 <div className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -1816,64 +1838,64 @@ function AccountsPageContent() {
                     checked={selectedIds.has(r.id)}
                     onChange={() => toggleSelect(r.id)}
                     disabled={marketManaged || legacyMarketAudit}
-                    className="shrink-0"
+                    className="size-4 shrink-0 accent-blue-600"
                   />
-                  <span className="text-sm">{typeInfo?.icon}</span>
-                  <span className="font-medium text-sm text-slate-900 truncate flex-1">
-                    {(r.applicantType || "school") === "individual" && <span className="text-[9px] px-1 py-0.5 rounded bg-purple-50 text-purple-700 font-medium mr-1">개인</span>}
+                  {typeInfo && <typeInfo.icon aria-label={typeInfo.label} className="size-4 shrink-0 text-slate-600" />}
+                  <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
+                    {(r.applicantType || "school") === "individual" && <span className="inline-block text-[11px] px-1 py-0.5 rounded bg-purple-50 text-purple-700 font-medium mr-1">개인</span>}
                     {r.schoolName}
-                    {r.needsInvoice && <span className="text-[9px] px-1 py-0.5 rounded bg-blue-50 text-blue-700 font-medium ml-1" title="인보이스 필요 — Cailie CC">💳</span>}
+                    {r.needsInvoice && <span className="inline-block text-[11px] px-1 py-0.5 rounded bg-blue-50 text-blue-700 font-medium ml-1" title="인보이스 필요 — Cailie CC"><CreditCard aria-label="인보이스 필요" className="inline size-3.5" /></span>}
                     {getAccountEmailDeliveryState(r) === "invoice_retry" && !r.invoiceEmailLastError && (
-                      <span className="text-[9px] px-1 rounded bg-blue-50 text-blue-700 ml-1">통합 청구 확인</span>
+                      <span className="inline-block text-[11px] px-1 rounded bg-blue-50 text-blue-700 ml-1">통합 청구 확인</span>
                     )}
                     {needsInvoiceRetry(r) && (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold ml-1">⚠ 재시도</span>
+                      <span className="inline-block text-[11px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold ml-1">재시도</span>
                     )}
                     {needsDeliveryReview(r) && (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold ml-1">⛔ 확인</span>
+                      <span className="inline-block text-[11px] px-1 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold ml-1">확인</span>
                     )}
                     {legacyDeliveryComplete && (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold ml-1">⛔ 기존 완료</span>
+                      <span className="inline-block text-[11px] px-1 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold ml-1">기존 발송 완료</span>
                     )}
                     {legacyMarketAudit && (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-orange-100 text-orange-800 font-semibold ml-1">⛔ 구 Market 수동 감사</span>
+                      <span className="inline-block text-[11px] px-1 py-0.5 rounded bg-orange-100 text-orange-800 font-semibold ml-1">구 Market 수동 감사</span>
                     )}
                   </span>
-                  <select value={r.status} onChange={(e) => updateStatus(r.id, e.target.value)} disabled={marketVoidFenced || legacyMarketAudit}
-                    className={`text-[10px] font-medium rounded-full px-2 py-0.5 border-0 disabled:opacity-50 ${statusInfo?.color || "bg-slate-100"}`}>
+                  <select aria-label={`${r.schoolName} 처리 상태`} value={r.status} onChange={(e) => updateStatus(r.id, e.target.value)} disabled={marketVoidFenced || legacyMarketAudit}
+                    className={`min-h-8 max-lg:min-h-10 text-xs font-medium rounded-lg px-2 py-1 border-0 disabled:opacity-50 ${statusInfo?.color || "bg-slate-100"}`}>
                     {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                   </select>
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5 ml-6">
+                <div className="text-xs text-slate-600 [overflow-wrap:anywhere] mt-1">
                   {emails.length <= 2 ? emails.join(", ") : `${emails[0]} +${emails.length - 1}`}
                 </div>
                 <AccountHistoryNotice items={r.history} />
-                <div className="text-[10px] text-slate-400 mt-0.5 ml-6 flex items-center gap-2" title={`신청: ${r.createdAt || "—"}\n완료: ${r.confirmedAt || "—"}`}>
-                  <span>📅 {fmtMD(r.createdAt)}</span>
+                <div className="text-xs text-slate-600 mt-2 flex flex-wrap items-center gap-2" title={`신청: ${r.createdAt || "—"}\n완료: ${r.confirmedAt || "—"}`}>
+                  <span>신청 {fmtMD(r.createdAt)}</span>
                   {processingReviewReason(r) && <span className="text-amber-700">{processingReviewReason(r)}</span>}
                   {r.confirmedAt && <span className="text-emerald-600">✓ {fmtMD(r.confirmedAt)}</span>}
                 </div>
-                <div className="flex items-center gap-1.5 mt-1.5 ml-6">
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
                   {legacyMarketAudit ? (
-                    <span className="text-[11px] text-orange-800 px-2 py-1 rounded bg-orange-50 min-h-[28px] inline-flex items-center font-semibold">수동 감사만</span>
+                    <span className="text-[11px] text-orange-800 px-2 py-1 rounded bg-orange-50 min-h-10 inline-flex items-center font-semibold">수동 감사만</span>
                   ) : marketManaged && r.channel === "partner" ? (
-                    <span className="text-[11px] text-cyan-700 px-2 py-1 rounded bg-cyan-50 min-h-[28px] inline-flex items-center">위 묶음에서 발송</span>
+                    <span className="text-[11px] text-cyan-700 px-2 py-1 rounded bg-cyan-50 min-h-10 inline-flex items-center">위 묶음에서 발송</span>
                   ) : marketManaged ? (
                     <button
                       onClick={() => needsInvoiceRetry(r) ? retryInvoiceOnly(r) : sendToJon(r)}
                       disabled={sending || marketVoidFenced || deliveryState === "complete" || deliveryState === "legacy_complete" || needsDeliveryReview(r)}
-                      className="text-[11px] text-cyan-700 px-2 py-1 rounded bg-cyan-50 min-h-[28px] disabled:opacity-40"
+                      className="text-[11px] text-cyan-700 px-2 py-1 rounded bg-cyan-50 min-h-10 disabled:opacity-40"
                     >서버 발송</button>
                   ) : (
                     <>
-                      <button onClick={() => setEmailPreview(r)} className="text-[11px] text-slate-400 hover:text-blue-600 px-2 py-1 rounded bg-slate-50 min-h-[28px]">미리보기</button>
-                      <button onClick={() => copyEmail(r)} className="text-[11px] text-slate-400 hover:text-blue-600 px-2 py-1 rounded bg-slate-50 min-h-[28px]">복사</button>
+                      <button onClick={() => setEmailPreview(r)} className="text-xs font-medium text-slate-700 hover:text-blue-600 px-2 py-1 rounded bg-slate-50 min-h-10">미리보기</button>
+                      <button onClick={() => copyEmail(r)} className="text-xs font-medium text-slate-700 hover:text-blue-600 px-2 py-1 rounded bg-slate-50 min-h-10">복사</button>
                     </>
                   )}
-                  <button onClick={() => setCertificateRequest(r)} disabled={marketVoidFenced || legacyMarketAudit} className="text-[11px] text-blue-700 px-2 py-1 rounded bg-blue-50 min-h-[28px] disabled:opacity-40">라이선스 확인서</button>
-                  <button onClick={() => openEdit(r)} disabled={marketVoidFenced || legacyMarketAudit} className="text-[11px] text-slate-400 hover:text-blue-600 px-2 py-1 rounded bg-slate-50 min-h-[28px] disabled:opacity-40">수정</button>
-                  {r.invoiceAmount && <span className="text-[10px] font-semibold text-slate-700 ml-auto">{r.invoiceAmount}{r.paymentDate && " ✓"}</span>}
-                  {dday && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${dday.cls} ${r.invoiceAmount ? "" : "ml-auto"}`} title={`결제 기한: ${r.invoiceDueDate}`}>{dday.label}</span>}
+                  <button onClick={() => setCertificateRequest(r)} disabled={marketVoidFenced || legacyMarketAudit} className="text-xs font-medium text-blue-700 px-2 py-1 rounded bg-blue-50 min-h-10 disabled:opacity-40">라이선스 확인서</button>
+                  <button aria-label={`${r.schoolName} 요청 수정`} onClick={() => openEdit(r)} disabled={marketVoidFenced || legacyMarketAudit} className="text-xs font-medium text-slate-700 hover:text-blue-600 px-2 py-1 rounded bg-slate-50 min-h-10 disabled:opacity-40">수정</button>
+                  {r.invoiceAmount && <span className="text-xs font-semibold text-slate-700 ml-auto">{r.invoiceAmount}{r.paymentDate && " ✓"}</span>}
+                  {dday && <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${dday.cls} ${r.invoiceAmount ? "" : "ml-auto"}`} title={`결제 기한: ${r.invoiceDueDate}`}>{dday.label}</span>}
                 </div>
               </div>
             </div>
@@ -1881,7 +1903,7 @@ function AccountsPageContent() {
         })}
 
         {filtered.length === 0 && (
-          <div className="py-8 text-center text-slate-400 text-sm">
+          <div className="py-8 text-center text-slate-500 text-sm">
             {!loaded ? "불러오는 중…" : requests.length === 0 ? "계정 요청이 없습니다" : "검색 결과 없음"}
           </div>
         )}
@@ -1894,7 +1916,7 @@ function AccountsPageContent() {
 
       {/* 상태 메시지 */}
       {sendMsg && (
-        <div className={`fixed bottom-4 right-4 max-w-lg px-4 py-2 rounded-lg text-sm font-medium shadow-lg z-50 ${
+        <div className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 max-w-[min(32rem,calc(100vw-2rem))] [overflow-wrap:anywhere] px-4 py-2 rounded-lg text-sm font-medium shadow-lg z-50 ${
           sendMsg.includes("⚠️")
             ? "bg-amber-500 text-amber-950"
             : sendMsg.includes("✓") || sendMsg.includes("📋")

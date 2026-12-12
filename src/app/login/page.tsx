@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PasswordLogin } from "@/components/password-login";
+import { SchoolAuthShell } from "@/components/school-auth-shell";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
@@ -21,41 +20,37 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
-      const data = await res.json().catch(() => null);
 
       if (!res.ok) {
-        setError(data?.error || "Login failed");
+        setError(
+          res.status === 401
+            ? "비밀번호를 확인해 주세요."
+            : res.status === 429
+              ? "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."
+              : "로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+        );
         return;
       }
       router.push("/admin");
     } catch {
-      setError("Connection error");
+      setError("연결하지 못했습니다. 다시 시도해 주세요.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-center">Admin Login</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleLogin()}
-            autoFocus
-          />
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <Button onClick={handleLogin} disabled={loading} className="w-full">
-            {loading ? "..." : "Login"}
-          </Button>
-        </CardContent>
-      </Card>
-    </div>
+    <SchoolAuthShell title="주문 관리자 로그인" subtitle="오늘배움 주문 관리용 비밀번호를 입력해 주세요.">
+      <PasswordLogin
+        loading={loading}
+        error={error}
+        password={password}
+        onChange={(value) => {
+          setPassword(value);
+          setError("");
+        }}
+        onLogin={handleLogin}
+      />
+    </SchoolAuthShell>
   );
 }

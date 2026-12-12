@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { PasswordLogin } from "@/components/password-login";
+import { AccessPanel } from "@/components/school-auth-shell";
 
 export default function PartnerLoginPage() {
   const [password, setPassword] = useState("");
@@ -32,31 +34,20 @@ export default function PartnerLoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-sm bg-white rounded-2xl shadow-lg p-8">
-        <div className="text-center mb-6">
-          <div className="text-4xl mb-2">🐳</div>
-          <h1 className="text-xl font-bold text-slate-900">Snorkl Partner Portal</h1>
-          <p className="text-sm text-slate-500 mt-1">Enter your password to continue</p>
-        </div>
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleLogin()}
-          autoFocus
-          className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+    <div className="grid flex-1 place-items-center">
+      <AccessPanel title="Partner sign in" subtitle="Enter your password to open the partner dashboard.">
+        <PasswordLogin
+          english
+          loading={loading}
+          error={error}
+          password={password}
+          onChange={(value) => {
+            setPassword(value);
+            setError("");
+          }}
+          onLogin={handleLogin}
         />
-        {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-        <button
-          onClick={handleLogin}
-          disabled={loading}
-          className="w-full mt-4 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-colors disabled:opacity-50"
-        >
-          {loading ? "..." : "Sign In"}
-        </button>
-      </div>
+      </AccessPanel>
     </div>
   );
 }

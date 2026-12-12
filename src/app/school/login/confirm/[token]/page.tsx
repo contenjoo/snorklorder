@@ -1,10 +1,12 @@
 'use client';
 import { use, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { SchoolAuthShell } from '@/components/school-auth-shell';
 
 export default function LoginConfirm({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
+  const router = useRouter();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -13,14 +15,14 @@ export default function LoginConfirm({ params }: { params: Promise<{ token: stri
     try {
       const r = await fetch(`/api/school/login/verify/${token}`, { method: 'POST' });
       const data = await r.json().catch(() => ({}));
-      if (r.ok) { location.assign('/school'); return; }
+      if (r.ok) { router.replace('/school'); return; }
       setError(data.error || '로그인하지 못했습니다.');
     } catch { setError('연결에 실패했습니다. 잠시 후 다시 시도해 주세요.'); }
     setBusy(false);
   }
 
   return (
-    <SchoolAuthShell title="학교 관리자 로그인" subtitle="School admin login">
+    <SchoolAuthShell title="학교 관리자 로그인">
       <div className="space-y-4">
         {error ? (
           <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
