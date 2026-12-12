@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import {
   COLLECTION_BODY_LIMIT, collectionIdempotencyKey, collectionLockKeys, collectionOriginAllowed,
-  collectionPayloadHash, collectionWriteErrorCode, parseCollectionSync, readCollectionBody,
+  collectionWriteErrorCode, parseCollectionSync, readCollectionBody,
 } from '../src/lib/market-account-collection.ts';
 import { syncAccountCollection } from '../src/lib/market-account-collection-service.ts';
 import { classifyMarketReplay, hashMarketPayload } from '../src/lib/market-account-request.ts';

@@ -8,7 +8,15 @@ const url = env.match(/^DATABASE_URL=(.*)$/m)[1].trim().replace(/^["']|["']$/g, 
 const sql = neon(url);
 
 let pass = 0, fail = 0;
-const ok = (c, m) => { c ? (pass++, console.log("  ✓", m)) : (fail++, console.log("  ✗ FAIL:", m)); };
+function ok(condition, message) {
+  if (condition) {
+    pass++;
+    console.log("  ✓", message);
+  } else {
+    fail++;
+    console.log("  ✗ FAIL:", message);
+  }
+}
 
 // 1) HMAC 학교세션 서명 라운드트립 (school-auth 로직 복제 검증)
 const secret = (env.match(/^ADMIN_PASSWORD=(.*)$/m)?.[1] || "dev-insecure-secret").trim().replace(/^["']|["']$/g, "") || "dev-insecure-secret";
