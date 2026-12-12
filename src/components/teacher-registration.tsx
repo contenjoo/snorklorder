@@ -512,7 +512,7 @@ export default function TeacherRegistration({ initialSchool, linkNotice }: Props
   };
 
   return (
-    <PublicShell showSchoolLogin>
+    <PublicShell showSchoolLogin onHome={loading ? undefined : reset}>
       {confirmationDialog}
       {/* 담당 과목 자동완성 — 자유 입력은 유지하되 표준 과목명으로 유도해 데이터 정규화 */}
       <datalist id="subject-options">

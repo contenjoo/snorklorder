@@ -8,7 +8,6 @@ import {
   School, Search, Users, type LucideIcon,
 } from "lucide-react";
 import { CommandPalette } from "@/components/admin/command-palette";
-import { SnorklBrand } from "@/components/snorkl-brand";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; mobile?: boolean; also?: string[] };
@@ -92,8 +91,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="min-h-dvh bg-canvas text-ink">
       <a href="#admin-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3">본문 바로가기</a>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-48 flex-col overflow-y-auto bg-ink px-3 py-6 md:flex xl:w-56 xl:px-4">
-        <Link href="/admin" aria-label="Snorkl 주문관리" className="mb-6 self-start px-2">
-          <SnorklBrand inverse />
+        <Link href="/admin" className="mb-4 inline-flex min-h-11 items-center self-start px-3 text-lg font-semibold text-white">
+          주문 관리 홈
         </Link>
         <button
           type="button"
@@ -108,7 +107,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-2 border-b bg-white px-4 md:hidden">
-        <Link href="/admin" aria-label="Snorkl 주문관리"><SnorklBrand /></Link>
+        <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold">주문 관리 홈</Link>
         <div className="flex">
           <button
             type="button" aria-label="통합 검색" onClick={() => setPaletteOpen(true)}

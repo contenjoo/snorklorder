@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Copy, Link2, LoaderCircle, Search, Trash2, UserPlus } from "lucide-react";
-import { SnorklBrand } from "@/components/snorkl-brand";
 import { STATUS_CHIP, STATUS_LABEL } from "@/lib/status";
 import { useCallback, useEffect, useState } from "react";
 import { UPGRADE_EMAIL_NOTICE, useRegistrationEmailConfirmation } from "@/components/registration-email-confirmation";
@@ -304,9 +303,8 @@ export default function SchoolDashboardPage() {
         </div>
       )}
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-4 px-4 sm:min-h-[76px] sm:px-6">
-          <SnorklBrand />
-          <span className="border-l border-slate-200 pl-4 text-sm font-semibold text-slate-600">학교 관리자</span>
+        <div className="mx-auto flex min-h-14 max-w-6xl items-center px-4 font-semibold sm:min-h-16 sm:px-6">
+          학교 관리자
         </div>
       </header>
 

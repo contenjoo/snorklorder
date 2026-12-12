@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Check, CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
-import { SnorklBrand } from "@/components/snorkl-brand";
 import { Button } from "@/components/ui/button";
 
 const widths = { request: "max-w-xl", batch: "max-w-3xl", ledger: "max-w-4xl" };
@@ -12,7 +11,6 @@ export function ReviewPage({ children, size = "request" }: {
   return (
     <main lang="en" className="min-h-dvh bg-canvas px-4 py-6 text-ink [overflow-wrap:anywhere] sm:py-10">
       <div className={`mx-auto w-full ${widths[size]}`}>
-        <header className="mb-5 flex items-center"><SnorklBrand /></header>
         {children}
       </div>
     </main>

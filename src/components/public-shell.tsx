@@ -1,20 +1,21 @@
 import Link from "next/link";
 import { ArrowUpRight, School } from "lucide-react";
-import { SnorklBrand } from "@/components/snorkl-brand";
 
 export function PublicShell({
   children,
   showSchoolLogin = false,
+  onHome,
 }: {
   children: React.ReactNode;
   showSchoolLogin?: boolean;
+  onHome?: () => void;
 }) {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-ink break-keep [overflow-wrap:anywhere]">
       <header className="border-b border-slate-200/80 bg-white">
-        <div className="mx-auto flex min-h-16 max-w-[1056px] items-center justify-between gap-3 px-4 sm:min-h-[76px] sm:px-8">
-          <Link href="/" aria-label="Snorkl 교사 등록 홈" className="inline-flex rounded-lg">
-            <SnorklBrand />
+        <div className="mx-auto flex min-h-14 max-w-[1056px] items-center justify-between gap-3 px-4 sm:min-h-16 sm:px-8">
+          <Link href="/" onNavigate={onHome} className="inline-flex min-h-11 items-center rounded-lg font-semibold hover:text-primary">
+            교사 등록 홈
           </Link>
           {showSchoolLogin && (
             <Link

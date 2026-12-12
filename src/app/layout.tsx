@@ -15,6 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Snorkl 주문관리",
   description: "Snorkl 학교 주문 및 교사 등록 관리",
+  icons: { icon: "data:," },
 };
 
 export default function RootLayout({
