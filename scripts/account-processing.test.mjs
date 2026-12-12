@@ -100,6 +100,13 @@ function harness(initial, options = {}) {
       options.onFence?.(rows);
       return !ids.some((id) => !rows.some((r) => r.id === id && !["prepared", "voided"].includes(r.marketVoidState)));
     } },
+    "@/lib/billing-cycle-db": { assignRequestsToCurrentBillingCycle: async (ids) => {
+      events.push(["billing", ...ids]);
+      if (options.failBilling) throw new Error("simulated billing assignment failure");
+      const queued = rows.filter(r => ids.includes(r.id) && r.needsInvoice && r.processingEmailSentAt);
+      for (const r of queued) r.billingCycleId = 9;
+      return { cycleCode: "2026-10-B", queuedIds: queued.map(r => r.id) };
+    } },
     "@/lib/invoice-ledger": { invoiceViewUrl: () => null, loadOpenInvoiceItemsForEmail: async (items) => ({ items, newIds: items.map((r) => r.requestId) }) },
     "@/lib/processing-mail-outbox": { sendTrackedProcessingMail: async (transporter, mail) => transporter.sendMail(mail) },
     "@/lib/email": {
@@ -194,14 +201,38 @@ for (const batch of [false, true]) {
     }
   });
   test(`${batch ? "batch" : "single"} consolidated billing replaces per-request invoice delivery`, async () => {
-    const h = harness([row(1), fresh(3, { needsInvoice: true })], { failSmtp: 1 });
-    assert.equal((await send(h, [3], batch)).status, 200);
+    const h = harness([row(1), fresh(3, { needsInvoice: true }), fresh(4)]);
+    const response = await send(h, batch ? [3, 4] : [3], batch);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.billingQueued, true);
+    assert.equal(result.billingCycleCode, "2026-10-B");
+    assert.equal(result.billingReviewRequired ?? false, false);
+    assert.deepEqual(h.events.filter(([type]) => type === "billing"), [["billing", 3]]);
+    assert.equal(h.rows[1].billingCycleId, 9);
+    assert.equal(h.rows[2].billingCycleId, null);
     assert.equal(h.mails.length, 0);
     assert.equal((await send(h, [3], batch)).status, 409);
     assert.equal((await send(h, [3], batch, "invoice_only")).status, 409);
     assert.equal(h.mails.length, 0);
-    // Only an explicit legacy delivery failure remains eligible for invoice-only recovery.
-    h.rows[1].invoiceEmailLastError = "legacy delivery failed";
+  });
+  test(`${batch ? "batch" : "single"} billing assignment failure requires review and blocks invoice-only retries`, async () => {
+    const h = harness([fresh(3, { needsInvoice: true })], { failBilling: true });
+    const response = await send(h, [3], batch);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.processingEmailSent, true);
+    assert.equal(result.billingQueued, false);
+    assert.equal(result.billingReviewRequired, true);
+    assert.deepEqual(h.events.filter(([type]) => type === "billing"), [["billing", 3]]);
+    assert.equal(h.rows[0].billingCycleId, null);
+    const retry = await send(h, [3], batch, "invoice_only");
+    assert.equal(retry.status, 409);
+    assert.equal((await retry.json()).code, "BILLING_CYCLE_REPAIR_REQUIRED");
+    assert.equal(h.mails.length, 0);
+  });
+  test(`${batch ? "batch" : "single"} only an explicit legacy invoice failure allows invoice-only recovery`, async () => {
+    const h = harness([row(3, { needsInvoice: true, invoiceEmailLastError: "legacy delivery failed" })], { failSmtp: 1 });
     assert.equal((await send(h, [3], batch, "invoice_only")).status, 502);
     assert.equal(h.mails.length, 1); assert.equal(h.mails[0].to, "cailie@example.test");
   });
