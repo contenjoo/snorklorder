@@ -239,6 +239,14 @@ export async function generatePDF({
   const hiddenElements = clone.querySelectorAll('.print\\:hidden');
   hiddenElements.forEach((el) => el.remove());
 
+  // html2canvas는 원본 문서에 숨긴 1px 이미지를 글자 옆에 놓아 기준선을 잰다.
+  // Tailwind의 img { display: block }이 적용되면 이미지가 다음 줄로 밀려
+  // 모든 글자가 아래로 치우치므로, 캡처하는 동안 측정용 이미지만 inline으로 둔다.
+  const metricsStyle = document.createElement('style');
+  metricsStyle.textContent =
+    'body > div[style*="visibility: hidden"] > img { display: inline !important; }';
+  document.head.appendChild(metricsStyle);
+
   // body에 추가
   document.body.appendChild(clone);
 
@@ -314,5 +322,6 @@ export async function generatePDF({
   } finally {
     // 임시 요소 제거
     document.body.removeChild(clone);
+    metricsStyle.remove();
   }
 }
