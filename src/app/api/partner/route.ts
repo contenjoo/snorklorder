@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse, after } from "next/server";
 import { notifyTeacherUpgrades } from "@/lib/teacher-upgrade-notify";
+import { recordBatchUpgrades } from "@/lib/upgrade-batch-record";
 import { db } from "@/db";
 import { schools, teachers, accountRequests, billingCycles, billingCycleItems, domainRequests } from "@/db/schema";
 import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
@@ -152,6 +153,7 @@ export async function PATCH(req: NextRequest) {
     .returning({ id: teachers.id });
   const upgradedIds = upgraded.map((t) => t.id);
   const confirmedAt = new Date();
+  await recordBatchUpgrades(upgradedIds, confirmedAt);
   // 이메일 확인 링크와 같은 알림(관리자 알림 + 교사 완료 메일)을 응답 뒤 끝까지 보낸다.
   after(() => notifyTeacherUpgrades(upgradedIds, confirmedAt));
 
