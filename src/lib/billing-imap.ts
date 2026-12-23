@@ -65,6 +65,7 @@ export async function fetchBillingMails(options: FetchBillingMailsOptions = {}):
     logger: false,
   });
 
+  const maxMailBytes = 10 * 1024 * 1024;
   const mails: BillingMail[] = [];
   const warnings: string[] = [];
   const since = new Date(Date.now() - newerThanDays * 86_400_000);
@@ -76,8 +77,13 @@ export async function fetchBillingMails(options: FetchBillingMailsOptions = {}):
     const paymentUids = (await client.search({ since, from: QUICKBOOKS_SENDER }, { uid: true })) || [];
 
     for (const uid of invoiceUids.slice(-maxPerKind)) {
-      const fetched = await client.fetchOne(String(uid), { source: true }, { uid: true });
-      if (!fetched || !fetched.source) continue;
+      const meta = await client.fetchOne(String(uid), { size: true }, { uid: true });
+      if (!meta || !meta.size || meta.size > maxMailBytes) {
+        warnings.push("크기 미확인 또는 10 MiB 초과 청구 메일 제외");
+        continue;
+      }
+      const fetched = await client.fetchOne(String(uid), { source: { maxLength: maxMailBytes + 1 } }, { uid: true });
+      if (!fetched || !fetched.source || fetched.source.length > maxMailBytes) continue;
       const mail = await simpleParser(fetched.source);
       if (!authenticateBillingMail(mail, "invoice")) { warnings.push("발신 인증을 확인하지 못한 인보이스 메일 제외"); continue; }
       for (const att of mail.attachments || []) {
@@ -97,8 +103,13 @@ export async function fetchBillingMails(options: FetchBillingMailsOptions = {}):
     }
 
     for (const uid of paymentUids.slice(-maxPerKind)) {
-      const fetched = await client.fetchOne(String(uid), { source: true }, { uid: true });
-      if (!fetched || !fetched.source) continue;
+      const meta = await client.fetchOne(String(uid), { size: true }, { uid: true });
+      if (!meta || !meta.size || meta.size > maxMailBytes) {
+        warnings.push("크기 미확인 또는 10 MiB 초과 청구 메일 제외");
+        continue;
+      }
+      const fetched = await client.fetchOne(String(uid), { source: { maxLength: maxMailBytes + 1 } }, { uid: true });
+      if (!fetched || !fetched.source || fetched.source.length > maxMailBytes) continue;
       const mail = await simpleParser(fetched.source);
       if (!authenticateBillingMail(mail, "payment")) { warnings.push("발신 인증을 확인하지 못한 결제 메일 제외"); continue; }
       const subject = mail.subject || "";

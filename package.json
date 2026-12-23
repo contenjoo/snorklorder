@@ -27,7 +27,7 @@
     "imapflow": "^1.7.8",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.7.0",
-    "mailparser": "^3.9.20",
+    "mailparser": "^3.15.9",
     "next": "16.4.6",
     "nodemailer": "^10.5.0",
     "react": "19.2.4",
@@ -51,5 +51,10 @@
     "shadcn": "^4.1.2",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "htmlparser2": {
+      "domutils": "4.1.2"
+    }
   }
 }
