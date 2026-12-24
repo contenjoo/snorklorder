@@ -21,7 +21,7 @@ export function parseSchoolStoreLinkConfig(value: unknown): SchoolStoreLinkConfi
   if (!["teacher", "student", "school"].includes(String(v.accountType))) throw new Error("계정 종류를 확인해 주세요.");
   if (v.accountType === "school" && v.quantity !== 1) throw new Error("학교 단체 이용권은 대표 계정 1개를 입력합니다.");
   if (v.type !== "upgrade" && v.type !== "extension") throw new Error("신청 유형을 확인해 주세요.");
-  if (v.termYears !== 1 && v.termYears !== 2) throw new Error("이용 기간을 확인해 주세요.");
+  if (v.termYears !== 0.5 && v.termYears !== 1 && v.termYears !== 2) throw new Error("이용 기간을 확인해 주세요.");
   const extensionDate = v.type === "extension" && typeof v.extensionDate === "string" ? v.extensionDate : null;
   if (v.type === "extension" && (!extensionDate || !/^\d{4}-\d{2}-\d{2}$/.test(extensionDate) || new Date(extensionDate).toISOString().slice(0, 10) !== extensionDate)) throw new Error("정확한 연장 종료일을 입력해 주세요.");
   return { schoolName, quantity: Number(v.quantity), accountType: v.accountType as SchoolStoreLinkConfig["accountType"], type: v.type, termYears: v.termYears, extensionDate };

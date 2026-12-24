@@ -1,4 +1,4 @@
-import { invoiceWhat, normalizeTermYears } from "./account-email-template.ts";
+import { invoiceWhat, normalizeTermYears, termName } from "./account-email-template.ts";
 
 export const BILLING_CYCLE_STATUSES = [
   "collecting", "ready", "sending", "sent", "send_unknown",
@@ -150,14 +150,17 @@ export function billingCycleSummaryLines(items: BillingCycleEmailItem[], code: s
       const detail = [
         section.unit === "school" && g.qty === 1 ? null : String(g.qty),
         g.ext ? `through ${g.ext}` : null,
-        allOneYear ? null : `${g.term}-year`,
+        allOneYear ? null : termName(g.term),
       ].filter(Boolean).join(", ");
       lines.push(`- ${g.school}${detail ? ` — ${detail}` : ""} ${formatRequestIds(g.ids)}`);
     }
     lines.push("");
   }
+  const terms = [...new Set(items.map(item => normalizeTermYears(item.termYears)))].sort((a, b) => a - b);
+  const period = terms.includes(0.5) ? terms.map(termName).join(" / ") + " licenses"
+    : allOneYear ? "all 1-year licenses" : "1- and 2-year licenses";
   const header = [
-    `Summary — Billing cycle ${code}, ${items.length} requests, ${allOneYear ? "all 1-year licenses" : "1- and 2-year licenses"}`,
+    `Summary — Billing cycle ${code}, ${items.length} requests, ${period}`,
     ...counts.map((c) => `- ${c}`),
     "",
   ];
@@ -173,7 +176,7 @@ export function billingCycleExpectedAmount(items: BillingCycleEmailItem[]) {
     const term = normalizeTermYears(item.termYears);
     const key = `${kind}:${term}`;
     const row = rows.get(key) ?? {
-      label: `${kind === "school" ? "School-wide" : "Teacher account"} (${term}-year)`,
+      label: `${kind === "school" ? "School-wide" : "Teacher account"} (${termName(term)})`,
       list: LIST_PRICE_USD[kind] * term,
       qty: 0,
     };

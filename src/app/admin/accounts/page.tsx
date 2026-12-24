@@ -37,7 +37,7 @@ import {
   allocateInvoiceAmounts,
   invoiceWeight,
   normalizeTermYears,
-  TERM_YEARS,
+  TERM_YEARS, koreanTerm, termLabel,
   parseInvoiceAmountToCents,
   formatCentsAsAmount,
   type InvoiceEmailItem,
@@ -1234,7 +1234,7 @@ function AccountsPageContent() {
                 {(fType === "upgrade" || fType === "extension") && (
                   <div className="space-y-1">
                     <Label className="text-xs">결제 기간</Label>
-                    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="결제 기간">
+                    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="결제 기간">
                       {TERM_YEARS.map((years) => (
                         <button
                           key={years}
@@ -1244,11 +1244,11 @@ function AccountsPageContent() {
                           onClick={() => setFTermYears(years)}
                           className={`py-1.5 rounded-lg text-xs transition-colors ${fTermYears === years ? "bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-semibold" : "bg-slate-50 hover:bg-slate-100 text-slate-500"}`}
                         >
-                          {years}년
+                          {koreanTerm(years)}
                         </button>
                       ))}
                     </div>
-                    <div className="text-xs text-slate-500">청구 메일에 &quot;{fTermYears}-year license&quot;로 표시됩니다</div>
+                    <div className="text-xs text-slate-500">청구 메일에 &quot;{termLabel(fTermYears)}&quot;로 표시됩니다</div>
                   </div>
                 )}
                 <div className="space-y-1">
@@ -1399,7 +1399,7 @@ function AccountsPageContent() {
                     <li key={r.id} className="flex items-center gap-3 px-3 py-2 text-xs">
                       <span className="font-mono text-slate-400 w-11 shrink-0">#{r.id}</span>
                       <span className="flex-1 min-w-0 truncate">{r.schoolNameEn || r.schoolName}</span>
-                      <span className="text-slate-400 shrink-0">{r.quantity || 1}계정 · {normalizeTermYears(r.termYears)}년</span>
+                      <span className="text-slate-400 shrink-0">{r.quantity || 1}계정 · {koreanTerm(r.termYears)}</span>
                       <span className="font-mono font-medium text-slate-900 shrink-0 w-20 text-right">
                         {invBulkCents === null ? "—" : formatCentsAsAmount(invBulkSplit[i] ?? 0)}
                       </span>
@@ -1721,8 +1721,8 @@ function AccountsPageContent() {
                     {r.needsInvoice && (
                       <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium" title="인보이스 필요 — Cailie CC"><CreditCard aria-label="인보이스 필요" className="inline size-3.5" /></span>
                     )}
-                    {r.termYears === 2 && (
-                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-semibold" title="2년 결제">2년</span>
+                    {(r.termYears === 2 || r.termYears === 0.5) && (
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-semibold" title={koreanTerm(r.termYears) + " 결제"}>{koreanTerm(r.termYears)}</span>
                     )}
                     {getAccountEmailDeliveryState(r) === "invoice_retry" && !r.invoiceEmailLastError && (
                       <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700" title="본사 요청 등록 완료 · 통합 청구 편입 확인 필요">통합 청구 확인</span>

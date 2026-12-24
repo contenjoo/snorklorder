@@ -114,7 +114,7 @@ test("청구 내용 문구는 유형별로 갈린다", () => {
   );
 });
 
-test("결제 기간은 1년·2년만 있고 청구 줄에 항상 밝힌다", () => {
+test("결제 기간은 6개월·1년·2년이며 청구 줄에 항상 밝힌다", () => {
   assert.equal(
     invoiceWhat({ ...upgrade(246, "Changdong"), type: "extension", extensionDate: "2028-09-17", termYears: 2 }),
     "Extension through 2028-09-17, 1 teacher account, 2-year license",
@@ -125,6 +125,8 @@ test("결제 기간은 1년·2년만 있고 청구 줄에 항상 밝힌다", () 
   assert.equal(normalizeTermYears(undefined), 1);
   assert.equal(normalizeTermYears(3), 1);
   assert.equal(normalizeTermYears("2"), 2);
+  assert.equal(termLabel(0.5), "6-month license");
+  assert.equal(normalizeTermYears("0.5"), 0.5);
   assert.equal(termLabel(null), "1-year license");
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { termLabel } from "@/lib/account-email-template";
 import { Suspense, useEffect, useState } from "react";
 import { CalendarDays, FileText, LockKeyhole } from "lucide-react";
 import { ReviewPage, ReviewStatus } from "@/app/confirm/_components/review";
@@ -20,7 +21,7 @@ function formatDate(iso: string) {
 }
 
 function what(item: Item) {
-  const term = ` · ${item.termYears === 2 ? 2 : 1}-year license`;
+  const term = ` · ${termLabel(item.termYears)}`;
   if (item.requestType === "extension") return `Extend ${item.quantity} ${item.accountType || "account"}${item.quantity === 1 ? "" : "s"}${item.extensionDate ? ` to ${item.extensionDate}` : ""}${term}`;
   return `${item.requestType.replaceAll("_", " ")} · ${item.quantity} ${item.accountType || "account"}${item.quantity === 1 ? "" : "s"}${term}`;
 }

@@ -132,17 +132,28 @@ export interface InvoiceEmailItem {
   termYears?: number | null;
 }
 
-/** 결제 기간은 1년 또는 2년뿐이다. 그 밖의 값·누락은 기존 기본값인 1년으로 본다. */
-export const TERM_YEARS = [1, 2] as const;
+/** 결제 기간은 6개월, 1년, 2년이다. 그 밖의 값·누락은 기존 기본값인 1년으로 본다. */
+export const TERM_YEARS = [0.5, 1, 2] as const;
 export type TermYears = (typeof TERM_YEARS)[number];
 
 export function normalizeTermYears(value: unknown): TermYears {
+  if (value === 0.5 || value === "0.5") return 0.5;
   return value === 2 || value === "2" ? 2 : 1;
 }
 
 /** "1-year license" / "2-year license". 청구 PDF 수량 파서가 계정 수로 오인하지 않는 표현이다. */
 export function termLabel(termYears: number | null | undefined): string {
-  return `${normalizeTermYears(termYears)}-year license`;
+  return termName(termYears) + " license";
+}
+
+export function termName(value: unknown) {
+  const years = normalizeTermYears(value);
+  return years === 0.5 ? "6-month" : `${years}-year`;
+}
+
+export function koreanTerm(value: unknown) {
+  const years = normalizeTermYears(value);
+  return years === 0.5 ? "6개월" : `${years}년`;
 }
 
 /** 파트너에게 보이는 학교 이름은 영문 우선 — 메일과 화면이 같은 이름을 써야 대조가 된다. */
@@ -291,7 +302,7 @@ export function formatCentsAsAmount(cents: number): string {
  * 합이 안 맞으면 나중에 결제 대조가 깨지므로 이 불변식이 핵심이다.
  */
 export function allocateInvoiceAmounts(totalCents: number, weights: number[]): number[] {
-  const safe = weights.map((w) => (Number.isFinite(w) && w > 0 ? Math.floor(w) : 1));
+  const safe = weights.map((w) => (Number.isFinite(w) && w > 0 ? w : 1));
   const sum = safe.reduce((a, b) => a + b, 0);
   if (safe.length === 0) return [];
   if (sum <= 0) return safe.map(() => 0);
@@ -423,6 +434,9 @@ export function generateAccountEmail(r: AccountEmailInput): { subject: string; b
   } else {
     subject = `Snorkl Request – ${school}`;
     body = `${hi}\n\n${r.notes || ""}\n\nBanghyun`;
+  }
+  if (r.termYears === 0.5 && (r.type === "upgrade" || r.type === "extension") && !body.includes("6-month license")) {
+    body = body.replace(hi, hi + "\n\nLicense term: 6-month license.");
   }
   return { subject, body };
 }

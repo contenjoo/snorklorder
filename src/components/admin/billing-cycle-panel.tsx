@@ -1,13 +1,18 @@
 "use client";
 
+import { koreanTerm } from "@/lib/account-email-template";
+import { billingCycleExpectedAmount, type BillingCycleEmailItem } from "@/lib/billing-cycle";
 import { useState } from "react";
 import { useAdminQuery } from "@/components/admin/use-admin-query";
 import { Button } from "@/components/ui/button";
 
-interface CycleItem { requestId: number; schoolNameEn: string; quantity: number; }
+function price(items: BillingCycleEmailItem[]) {
+  const amount = billingCycleExpectedAmount(items);
+  return amount ? ` · $${amount.total.toLocaleString("en-US")}` : "";
+}
 interface Cycle {
   id: number; code: string; status: string; periodStart: string; periodEnd: string;
-  invoiceNumber: string | null; lastError: string | null; items: CycleItem[];
+  invoiceNumber: string | null; lastError: string | null; items: BillingCycleEmailItem[];
   preview: { subject: string; body: string } | null;
 }
 
@@ -52,8 +57,8 @@ export default function BillingCyclePanel({ onMessage }: { onMessage: (message: 
         <p className="pb-1 text-[13px] text-slate-600">진행 중인 청구 주기가 없습니다.</p>
       ) : <div className="mt-3 grid gap-3 lg:grid-cols-2">{visible.map((cycle) => (
         <article key={cycle.id} className={`rounded-lg border p-3 ${cycle.status.includes("mismatch") || cycle.status === "send_unknown" ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-slate-50"}`}>
-          <div className="flex flex-wrap items-center gap-2"><strong className="font-mono text-sm">{cycle.code}</strong><span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600">{labels[cycle.status] || cycle.status}</span><span className="ml-auto text-xs text-slate-500">{cycle.items.length}건</span></div>
-          <ul className="mt-2 max-h-28 overflow-y-auto text-xs text-slate-700">{cycle.items.map((item) => <li key={item.requestId}>[#{item.requestId}] {item.schoolNameEn} · {item.quantity}</li>)}</ul>
+          <div className="flex flex-wrap items-center gap-2"><strong className="font-mono text-sm">{cycle.code}</strong><span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600">{labels[cycle.status] || cycle.status}</span><span className="ml-auto text-xs text-slate-500">{cycle.items.length}건{price(cycle.items)}</span></div>
+          <ul className="mt-2 max-h-40 overflow-y-auto text-xs text-slate-700">{cycle.items.map((item) => <li key={item.requestId}>[#{item.requestId}] {item.schoolNameEn} · {item.quantity} · {koreanTerm(item.termYears)}{price([item])}</li>)}</ul>
           {cycle.lastError && <p className="mt-2 text-xs break-all text-rose-700">{cycle.lastError}</p>}
           {cycle.preview && <details className="mt-2 text-xs"><summary className="cursor-pointer text-slate-600">메일 전체 미리보기</summary><pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap rounded bg-white p-2">{cycle.preview.body}</pre></details>}
           {cycle.status === "ready" && <Button size="sm" className="mt-3 h-7 text-xs" disabled={sendingId === cycle.id} onClick={() => void send(cycle)}>{sendingId === cycle.id ? "발송 중…" : "검토 후 통합 청구 메일 발송"}</Button>}

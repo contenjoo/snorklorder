@@ -167,8 +167,8 @@ async function hqRequests(aliases: string[], school: DirectorySchool | undefined
   const result = await db.execute(sql`
     SELECT a.type, a.extension_date, a.market_order_id,
       extract(epoch FROM (a.confirmed_at AT TIME ZONE 'UTC')) * 1000 AS started_ms,
-      CASE WHEN a.confirmed_at IS NOT NULL AND a.term_years IN (1,2)
-        THEN (a.confirmed_at AT TIME ZONE 'UTC') + make_interval(years => a.term_years) > now()
+      CASE WHEN a.confirmed_at IS NOT NULL AND a.term_years IN (0.5,1,2)
+        THEN (a.confirmed_at AT TIME ZONE 'UTC') + make_interval(months => (a.term_years * 12)::int) > now()
         ELSE NULL END AS current_term,
       (now() AT TIME ZONE 'Asia/Seoul')::date::text AS today
     FROM account_requests a WHERE a.account_type='school' AND a.applicant_type='school'

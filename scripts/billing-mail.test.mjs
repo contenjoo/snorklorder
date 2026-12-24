@@ -293,3 +293,20 @@ test('truncated school-wide invoice note never invents a missing request referen
   assert.deepEqual(parsed.requestItems, [{ requestId: 296, quantity: 1 }]);
   assert.ok(!parsed.requestIds.includes(298));
 });
+
+test("6개월 연장과 1년권을 함께 청구해도 금액과 수량이 일치한다", async () => {
+  const { buildBillingCycleEmail, billingCycleExpectedAmount } = await import("../src/lib/billing-cycle.ts");
+  const items = [1, 1, 2, 1, 1].map((quantity, i) => ({
+    requestId: i + 1, schoolNameEn: "School " + i, accountType: "teacher", quantity,
+    requestType: i === 4 ? "extension" : "upgrade", termYears: i === 4 ? 0.5 : 1,
+    extensionDate: i === 4 ? "2028-02-29" : null,
+  }));
+  assert.equal(billingCycleExpectedAmount(items).total, 440);
+  const { body } = buildBillingCycleEmail("2026-12-B", items, null);
+  assert.ok(body.includes("through 2028-02-29, 6-month [#5]"));
+  assert.ok(body.includes("Total: $440"));
+  const inv = parseInvoicePdfText("Invoice no.: 1171\nNote to customer\n" + body + "\nView and pay\nTotal $440.00");
+  assert.deepEqual(inv.requestItems, items.map(({requestId, quantity}) => ({requestId, quantity})));
+  const plan = planInvoiceSync(inv, items.map(x => row(x.requestId, x)));
+  assert.deepEqual(plan.apply.map(a => a.invoiceAmount), ["$80.00", "$80.00", "$160.00", "$80.00", "$40.00"]);
+});
